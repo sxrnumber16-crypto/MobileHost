@@ -46,4 +46,7 @@ object DatabaseModule {
 
     @Provides
     fun provideDatabaseRecordDao(db: AppDatabase) = db.databaseRecordDao()
+
+    @Provides
+    fun provideSettingsDao(db: AppDatabase) = db.settingsDao()
 }

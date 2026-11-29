@@ -32,10 +32,10 @@ import javax.inject.Inject
  * User-controlled hosting foreground service.
  *
  * Started only from an explicit user action in the UI. Owns the
- * lifecycle of every project's static server (Phase 2) through
- * [ServerManager], and keeps each project's recorded status in sync
- * with reality: RUNNING only after a real bind, ERROR when a start
- * fails, STOPPED when its server is down.
+ * lifecycle of every project's server through [ServerManager], and
+ * keeps each project's recorded status in sync with reality: RUNNING
+ * only after a real bind, ERROR when a start fails, STOPPED when its
+ * server is down.
  *
  * Phase 3: [ServerManager] supervises the servers (bounded automatic
  * restarts; exhaustion lands here and marks the project ERROR), and
@@ -43,8 +43,14 @@ import javax.inject.Inject
  * servers bind the wildcard address, so they survive network changes
  * without a restart.
  *
+ * Phase 5/6: projects start according to their type — STATIC and PHP
+ * on the static engine (PHP dispatch only with a verified runtime),
+ * NODE and PYTHON as a runtime process behind a reverse proxy. A
+ * project whose runtime is not verified fails its start honestly:
+ * status ERROR and the reason in the log.
+ *
  * Actions:
- * - ACTION_START: start the service and every STATIC project.
+ * - ACTION_START: start the service and every project.
  * - ACTION_START_PROJECT (EXTRA_PROJECT_ID): start the service (if
  *   needed) and just that project.
  * - ACTION_STOP_PROJECT (EXTRA_PROJECT_ID): stop just that project;
@@ -199,25 +205,31 @@ class HostingService : Service() {
 
     private suspend fun startAllProjectServers() {
         val projects = projectRepository.allProjects()
-        val staticProjects = projects.filter { it.type == ProjectType.STATIC }
-        if (staticProjects.isEmpty()) {
-            logger.i(TAG, "Hosting service running; no static websites to serve yet")
+        if (projects.isEmpty()) {
+            logger.i(TAG, "Hosting service running; no websites to serve yet")
             return
         }
-        staticProjects.forEach { startProjectServer(it) }
+        projects.forEach { startProjectServer(it) }
     }
 
     private suspend fun startProjectServer(project: ProjectEntity) {
-        if (project.type != ProjectType.STATIC) {
-            logger.w(TAG, "Not starting '${project.name}': runtime ${project.type} is not verified yet")
-            return
-        }
         projectRepository.setStatus(project, ProjectStatus.STARTING)
-        val result = serverManager.start(project, projectRepository.documentRoot(project))
+        val documentRoot = projectRepository.documentRoot(project)
+        val result = when (project.type) {
+            ProjectType.STATIC, ProjectType.PHP ->
+                serverManager.start(project, documentRoot)
+            ProjectType.NODE, ProjectType.PYTHON ->
+                serverManager.startProcessProject(project, documentRoot)
+        }
         if (result.isSuccess) {
             projectRepository.setStatus(project, ProjectStatus.RUNNING)
         } else {
             projectRepository.setStatus(project, ProjectStatus.ERROR)
+            logger.e(
+                TAG,
+                "Failed to start '${project.name}': " +
+                    (result.exceptionOrNull()?.message ?: "unknown error")
+            )
         }
     }
 

@@ -94,9 +94,9 @@ fun CreateProjectScreen(
                                 Text(
                                     when (candidate) {
                                         ProjectType.STATIC -> "STATIC — HTML/CSS/JS"
-                                        ProjectType.PHP -> "PHP — runtime not verified yet (Phase 5)"
-                                        ProjectType.NODE -> "NODE — runtime not verified yet (Phase 5)"
-                                        ProjectType.PYTHON -> "PYTHON — runtime not verified yet (Phase 6)"
+                                        ProjectType.PHP -> "PHP — needs a verified PHP package"
+                                        ProjectType.NODE -> "NODE — needs a verified Node.js package"
+                                        ProjectType.PYTHON -> "PYTHON — needs a verified Python package"
                                     }
                                 )
                             },
@@ -114,9 +114,10 @@ fun CreateProjectScreen(
             )
             if (type != ProjectType.STATIC) {
                 Text(
-                    "You can create the project now, but its runtime is not " +
-                        "verified on Android yet, so it cannot be started until " +
-                        "that phase lands. MobileHost will not pretend it runs.",
+                    "You can create the project now. Starting it requires the " +
+                        "matching runtime package to be installed and Verified " +
+                        "in Runtime Manager — until then Start fails honestly " +
+                        "instead of pretending the app runs.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error
                 )

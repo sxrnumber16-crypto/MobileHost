@@ -47,4 +47,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun auditDao(): AuditDao
     abstract fun metricDao(): MetricDao
     abstract fun databaseRecordDao(): DatabaseRecordDao
+
+    /** The app_settings table has existed since schema v1; this accessor is schema-neutral. */
+    abstract fun settingsDao(): SettingsDao
 }

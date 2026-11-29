@@ -50,17 +50,20 @@ import java.util.UUID
 import javax.inject.Inject
 
 /**
- * Backup Manager. A backup is a ZIP of the project's public/ + config/
- * with a SHA-256 checksum recorded only after the archive is written
- * and re-read for verification (FR-155). Stored under the project's
- * config/backups/ until exported (export via SAF arrives with the
- * Phase 7 hardening; the record shows the on-device path honestly).
+ * Backup Manager. A backup is a ZIP of the project's public/ folder
+ * (the document root — hosted database files are not part of the
+ * archive) with a SHA-256 checksum recorded only after the archive
+ * is written and re-read for verification (FR-155). Stored under the
+ * project's config/backups/; the record shows the on-device path
+ * honestly. Phase 7 adds restore: checksum re-verified first, then
+ * extracted as a NEW project — the original is never overwritten.
  */
 @HiltViewModel
 class BackupsViewModel @Inject constructor(
     private val backupDao: BackupDao,
     private val fileRepository: FileRepository,
-    projectRepository: ProjectRepository
+    private val projectRepository: ProjectRepository,
+    private val logger: com.mobilehost.app.core.logging.AppLogger
 ) : ViewModel() {
 
     data class UiState(
@@ -87,16 +90,7 @@ class BackupsViewModel @Inject constructor(
                     val finalFile = File(backupsDir, name)
                     out.renameTo(finalFile)
                     // Verify: re-read and hash the archive before claiming success.
-                    val sha = MessageDigest.getInstance("SHA-256")
-                    finalFile.inputStream().buffered().use { input ->
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            sha.update(buffer, 0, read)
-                        }
-                    }
-                    val hex = sha.digest().joinToString("") { "%02x".format(it) }
+                    val hex = sha256Hex(finalFile)
                     backupDao.insert(
                         BackupRecordEntity(
                             id = "b_" + UUID.randomUUID().toString().take(12),
@@ -112,6 +106,107 @@ class BackupsViewModel @Inject constructor(
             }
             onResult(result.getOrElse { "Backup failed: ${it.message}" })
         }
+    }
+
+    /**
+     * Phase 7 restore. The backup's SHA-256 is re-verified before
+     * anything is written; a mismatch aborts with the real hashes.
+     * The restore always creates a NEW project named
+     * "<original> (restored)" — the original is never overwritten.
+     * A backup contains the project's public/ files only (no hosted
+     * database file is part of the archive), so files are what gets
+     * restored, into the new project's document root.
+     */
+    fun restoreBackup(backup: BackupRecordEntity, onResult: (String) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val projectId = backup.projectId
+                        ?: throw IllegalStateException(
+                            "This backup is not linked to a project"
+                        )
+                    val original = projectRepository.getProject(projectId)
+                        ?: throw IllegalStateException(
+                            "The original project no longer exists on this device"
+                        )
+                    val path = backup.destinationDescription
+                        .removePrefix("On device: ").trim()
+                    val file = File(path)
+                    if (!file.isFile) {
+                        throw IllegalStateException("Backup file not found: $path")
+                    }
+                    val expected = backup.sha256
+                        ?: throw IllegalStateException(
+                            "This backup has no recorded SHA-256 checksum, " +
+                                "so it cannot be verified for restore"
+                        )
+                    val actual = sha256Hex(file)
+                    if (!actual.equals(expected, ignoreCase = true)) {
+                        throw IllegalStateException(
+                            "Checksum mismatch — the backup file is corrupt or " +
+                                "was changed (expected ${expected.take(16)}…, " +
+                                "got ${actual.take(16)}…)"
+                        )
+                    }
+                    // Same port when free; otherwise the next free one.
+                    val usedPorts = projectRepository.allProjects()
+                        .map { it.internalPort }.toSet()
+                    var port = original.internalPort
+                    while (port in usedPorts) port++
+                    if (port > 65535) {
+                        throw IllegalStateException(
+                            "No free port available for the restored project"
+                        )
+                    }
+                    val suffix = " (restored)"
+                    val baseName = if (original.name.length + suffix.length > 60) {
+                        original.name.take(60 - suffix.length).trimEnd()
+                    } else {
+                        original.name
+                    }
+                    val created = projectRepository
+                        .createProject(baseName + suffix, original.type, port)
+                        .getOrThrow()
+                    val count = try {
+                        fileRepository.extractZip(created.id, file, original.documentRoot)
+                            .getOrThrow()
+                    } catch (e: Exception) {
+                        // Do not leave a half-restored project behind.
+                        projectRepository.deleteProject(created)
+                        throw e
+                    }
+                    logger.i(
+                        "BACKUP",
+                        "Restored backup of '${original.name}' as '${created.name}' " +
+                            "($count files, port $port)"
+                    )
+                    buildString {
+                        append("Restored as new project “${created.name}” — $count files")
+                        if (port != original.internalPort) {
+                            append(
+                                ". Port ${original.internalPort} was in use, " +
+                                    "so it uses port $port"
+                            )
+                        }
+                        append(". The original project was not changed.")
+                    }
+                }
+            }
+            onResult(result.getOrElse { "Restore failed: ${it.message}" })
+        }
+    }
+
+    private fun sha256Hex(file: File): String {
+        val sha = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                sha.update(buffer, 0, read)
+            }
+        }
+        return sha.digest().joinToString("") { "%02x".format(it) }
     }
 }
 
@@ -181,15 +276,27 @@ fun BackupsScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Button(onClick = {
+                                notice = "Restoring…"
+                                viewModel.restoreBackup(backup) { msg -> notice = msg }
+                            }) { Text("Restore") }
+                        }
                         Spacer(Modifier.height(8.dp))
                     }
                 }
             }
             InfoCard("Restore") {
                 Text(
-                    "Restore with preview and overwrite confirmation arrives " +
-                        "in Phase 7. MobileHost will never overwrite a project " +
-                        "from a backup without showing you exactly what changes."
+                    "Restore (in Backup history above) first re-checks the " +
+                        "backup's SHA-256, then creates a NEW project named " +
+                        "“<name> (restored)” with the backup's files — the " +
+                        "original project is never overwritten. A backup " +
+                        "holds the public/ files only, so that is what a " +
+                        "restore brings back."
                 )
             }
         }

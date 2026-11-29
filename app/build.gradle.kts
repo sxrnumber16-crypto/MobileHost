@@ -14,8 +14,8 @@ android {
         applicationId = "com.mobilehost.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0-phase3"
+        versionCode = 10
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -23,7 +23,16 @@ android {
 
     buildTypes {
         release {
+            // Minification stays OFF deliberately: R8 has never been run
+            // against this codebase (reflection-heavy Hilt/Room/Compose),
+            // and shipping an untested shrinker config risks silent
+            // runtime breakage. Enable only after a full on-device pass.
             isMinifyEnabled = false
+            // Signed with the DEBUG key so the release APK is installable.
+            // This is a personal project with no production keystore yet;
+            // a real release keystore is a documented future step
+            // (docs/KNOWN_LIMITATIONS.md) — not hidden, just not done.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

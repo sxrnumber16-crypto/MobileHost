@@ -89,7 +89,8 @@ fun DashboardScreen(
                 StatusRow(
                     "Gateway",
                     when (val gs = state.gatewayState) {
-                        is GatewayState.NotConfigured -> "Not configured (Phase 4)"
+                        is GatewayState.NotConfigured -> "Not configured"
+                        is GatewayState.Disconnected -> "Not connected"
                         is GatewayState.Connecting -> "Connecting…"
                         is GatewayState.Connected -> "Connected — ${gs.endpoint}"
                         is GatewayState.Reconnecting -> "Reconnecting (attempt ${gs.attempt})"

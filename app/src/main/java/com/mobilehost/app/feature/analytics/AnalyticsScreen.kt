@@ -43,13 +43,26 @@ import javax.inject.Inject
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
     val hostingController: HostingController,
-    val metricsProvider: DeviceMetricsProvider
-) : ViewModel()
+    val metricsProvider: DeviceMetricsProvider,
+    logger: com.mobilehost.app.core.logging.AppLogger
+) : ViewModel() {
+
+    /**
+     * The live Server Logs buffer. Per-site request counts on this
+     * screen are counted from these real entries (tag HTTP/<site>) —
+     * the buffer keeps the most recent 500 log entries of the
+     * current session, and the screen says exactly that.
+     */
+    val logEntries: kotlinx.coroutines.flow.StateFlow<
+        List<com.mobilehost.app.core.logging.LogEntry>
+        > = logger.entries
+}
 
 @Composable
 fun AnalyticsScreen(viewModel: AnalyticsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val hostingState by viewModel.hostingController.state.collectAsState()
+    val logEntries by viewModel.logEntries.collectAsState()
     var metrics by remember { mutableStateOf<DeviceMetrics?>(null) }
 
     LaunchedEffect(Unit) {
@@ -105,11 +118,34 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel = hiltViewModel()) {
                 }
             }
             InfoCard("Website traffic") {
+                // Real counts only: one count per access-log entry the
+                // HTTP engine actually wrote this session (tag
+                // HTTP/<site name>). No estimates, no simulated data.
+                val perSite = logEntries
+                    .filter { it.tag.startsWith("HTTP/") }
+                    .groupingBy { it.tag.removePrefix("HTTP/") }
+                    .eachCount()
+                    .toSortedMap()
+                if (perSite.isEmpty()) {
+                    Text(
+                        "No requests recorded yet this session. When a " +
+                            "hosted site is visited, its requests appear " +
+                            "here and in Server Logs.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    perSite.forEach { (site, count) ->
+                        StatusRow(site, "$count requests")
+                    }
+                    StatusRow("All sites", "${perSite.values.sum()} requests")
+                }
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    "Every request is recorded live in Server Logs " +
-                        "(entries tagged HTTP/<site name>), including the " +
-                        "path, status code and response size. Aggregated " +
-                        "per-site charts will be built on that real data.",
+                    "Counted from the in-app Server Logs buffer, which " +
+                        "keeps the most recent ${com.mobilehost.app.core.logging.AppLogger.MAX_ENTRIES} " +
+                        "log entries of the current session — requests " +
+                        "older than that are not included in these counts.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(4.dp))

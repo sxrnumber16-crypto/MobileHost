@@ -102,6 +102,21 @@ interface MetricDao {
 }
 
 @Dao
+interface SettingsDao {
+    @Query("SELECT * FROM app_settings ORDER BY key ASC")
+    fun observeAll(): Flow<List<AppSettingEntity>>
+
+    @Query("SELECT value FROM app_settings WHERE key = :key")
+    suspend fun get(key: String): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(setting: AppSettingEntity)
+
+    @Query("DELETE FROM app_settings WHERE key = :key")
+    suspend fun delete(key: String)
+}
+
+@Dao
 interface DatabaseRecordDao {
     @Query("SELECT * FROM database_records ORDER BY createdAtMillis DESC")
     fun observeAll(): Flow<List<DatabaseRecordEntity>>

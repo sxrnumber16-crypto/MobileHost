@@ -25,9 +25,11 @@ interface GatewayProvider {
 }
 
 /**
- * Phase 1 placeholder that is honest about its status: no provider is
- * configured, so every operation fails with a clear reason instead of
- * faking a connection. Real providers land in Phase 4.
+ * Honest placeholder for the provider abstraction: no automatic
+ * provider is configured, so every operation fails with a clear
+ * reason instead of faking a connection. The supported Phase 4
+ * gateway is the manual tunnel in [GatewayClient], which the Gateway
+ * and Domain screens drive directly.
  */
 class UnconfiguredGatewayProvider : GatewayProvider {
     override val kind: String = "NONE"
@@ -35,7 +37,11 @@ class UnconfiguredGatewayProvider : GatewayProvider {
         kotlinx.coroutines.flow.MutableStateFlow(GatewayState.NotConfigured)
 
     private fun notConfigured(): Result<Nothing> =
-        Result.failure(IllegalStateException("No gateway provider configured yet (Phase 4)"))
+        Result.failure(
+            IllegalStateException(
+                "No automatic gateway provider configured — use the manual gateway in Gateway Manager"
+            )
+        )
 
     override suspend fun configure(values: Map<String, String>): Result<Unit> = notConfigured()
     override suspend fun connect(): Result<Unit> = notConfigured()

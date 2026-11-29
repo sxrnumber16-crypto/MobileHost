@@ -28,11 +28,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mobilehost.app.core.common.GatewayState
 import com.mobilehost.app.core.common.InputValidation
 import com.mobilehost.app.core.database.DomainDao
 import com.mobilehost.app.core.database.DomainEntity
 import com.mobilehost.app.core.database.ProjectEntity
 import com.mobilehost.app.feature.projects.ProjectRepository
+import com.mobilehost.app.gateway.GatewayClient
+import com.mobilehost.app.gateway.GatewaySettings
 import com.mobilehost.app.ui.components.InfoCard
 import com.mobilehost.app.ui.components.ScreenTopBar
 import com.mobilehost.app.ui.components.StatusRow
@@ -46,50 +49,101 @@ import java.util.UUID
 import javax.inject.Inject
 
 /**
- * Domain Manager. Domains are stored with a PENDING verification state
- * and are only marked active after real routing verification succeeds
- * (Phase 4, FR-096) — adding a domain here does not fake that.
+ * Domain Manager. A domain maps to a project plus a gateway route
+ * name. Its stored state is PENDING; the VERIFIED shown in the UI is
+ * computed live from [GatewayClient] state — the gateway must be
+ * connected AND that route's health check must have round-tripped
+ * (Phase 4, FR-096). Nothing here fakes verification.
  */
 @HiltViewModel
 class DomainsViewModel @Inject constructor(
     private val domainDao: DomainDao,
-    projectRepository: ProjectRepository
+    projectRepository: ProjectRepository,
+    gatewayClient: GatewayClient,
+    private val gatewaySettings: GatewaySettings
 ) : ViewModel() {
 
     data class UiState(
         val domains: List<DomainEntity> = emptyList(),
-        val projects: List<ProjectEntity> = emptyList()
+        val projects: List<ProjectEntity> = emptyList(),
+        val gatewayState: GatewayState = GatewayState.Disconnected,
+        /** domainId → gateway route name. */
+        val routeNames: Map<String, String> = emptyMap(),
+        /** domainId → status to display (PENDING or VERIFIED). */
+        val displayStatus: Map<String, String> = emptyMap(),
+        /** domainId → public URL reported by the gateway, when connected. */
+        val publicUrls: Map<String, String> = emptyMap()
     )
 
     val uiState: StateFlow<UiState> = combine(
         domainDao.observeAll(),
-        projectRepository.projects
-    ) { domains, projects -> UiState(domains, projects) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+        projectRepository.projects,
+        gatewayClient.state,
+        gatewaySettings.allSettings
+    ) { domains, projects, gatewayState, settingsRows ->
+        val routeNames = gatewaySettings.routeNamesFrom(settingsRows)
+        val connected = gatewayState as? GatewayState.Connected
+        UiState(
+            domains = domains,
+            projects = projects,
+            gatewayState = gatewayState,
+            routeNames = routeNames,
+            displayStatus = domains.associate { domain ->
+                val route = routeNames[domain.id]
+                domain.id to if (connected != null && route != null &&
+                    route in connected.verifiedRoutes
+                ) {
+                    "VERIFIED"
+                } else {
+                    domain.verificationStatus
+                }
+            },
+            publicUrls = domains.mapNotNull { domain ->
+                val route = routeNames[domain.id] ?: return@mapNotNull null
+                val url = connected?.publicRoutes?.get(route) ?: return@mapNotNull null
+                domain.id to url
+            }.toMap()
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
-    fun addDomain(hostname: String, projectId: String, onError: (String) -> Unit) {
+    fun addDomain(hostname: String, projectId: String, routeName: String, onError: (String) -> Unit) {
         val host = hostname.trim().lowercase()
         if (!InputValidation.isValidHostname(host)) {
             onError("Enter a valid hostname, e.g. blog.example.com")
             return
         }
+        val route = routeName.trim().lowercase()
+        if (!InputValidation.isValidRouteName(route)) {
+            onError("Route name: lowercase letters, digits and hyphens, 1–32 chars (e.g. blog)")
+            return
+        }
+        if (uiState.value.routeNames.values.any { it == route }) {
+            onError("Route '$route' is already used by another domain")
+            return
+        }
         viewModelScope.launch {
+            val id = "d_" + UUID.randomUUID().toString().take(12)
             runCatching {
                 domainDao.insert(
                     DomainEntity(
-                        id = "d_" + UUID.randomUUID().toString().take(12),
+                        id = id,
                         projectId = projectId,
                         hostname = host,
                         verificationStatus = "PENDING",
                         tlsStatus = "UNKNOWN"
                     )
                 )
+            }.onSuccess {
+                gatewaySettings.setRouteName(id, route)
             }.onFailure { onError(it.message ?: "Could not add domain (duplicate?)") }
         }
     }
 
     fun removeDomain(domain: DomainEntity) {
-        viewModelScope.launch { domainDao.delete(domain) }
+        viewModelScope.launch {
+            domainDao.delete(domain)
+            gatewaySettings.clearRouteName(domain.id)
+        }
     }
 }
 
@@ -101,6 +155,8 @@ fun DomainsScreen(
     val state by viewModel.uiState.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
     var hostname by remember { mutableStateOf("") }
+    var routeName by remember { mutableStateOf("") }
+    var routeEdited by remember { mutableStateOf(false) }
     var selectedProjectId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var removeTarget by remember { mutableStateOf<DomainEntity?>(null) }
@@ -116,10 +172,15 @@ fun DomainsScreen(
         ) {
             InfoCard("How domains work here") {
                 Text(
-                    "Add a domain and map it to a website. DNS instructions " +
-                        "depend on your gateway provider (Phase 4). A domain " +
-                        "shows PENDING until routing and TLS are actually " +
-                        "verified — never before."
+                    "Add a domain, map it to a website and give it a route " +
+                        "name — the first segment of its public URL " +
+                        "(gw.example.com/<route>/…). Point the domain's DNS A " +
+                        "record at your gateway VPS and terminate TLS there " +
+                        "(see docs/GATEWAY_SETUP.md). A domain shows PENDING " +
+                        "until the gateway is connected and that route's " +
+                        "health check has really round-tripped — never before. " +
+                        "Routes register when you connect, so reconnect after " +
+                        "adding a domain."
                 )
             }
             InfoCard("Your domains") {
@@ -132,19 +193,32 @@ fun DomainsScreen(
                     state.domains.forEach { domain ->
                         val projectName = state.projects
                             .firstOrNull { it.id == domain.projectId }?.name ?: domain.projectId
-                        StatusRow(domain.hostname, domain.verificationStatus)
+                        val route = state.routeNames[domain.id]
+                        val status = state.displayStatus[domain.id]
+                            ?: domain.verificationStatus
+                        StatusRow(domain.hostname, status)
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                "→ $projectName · TLS: ${domain.tlsStatus}",
+                                "→ $projectName" +
+                                    (route?.let { " · route: /$it" } ?: "") +
+                                    " · TLS: ${domain.tlsStatus}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             OutlinedButton(onClick = { removeTarget = domain }) {
                                 Text("Remove")
                             }
+                        }
+                        state.publicUrls[domain.id]?.let { url ->
+                            Text(
+                                "Public: $url" +
+                                    if (status == "VERIFIED") "" else " (health check pending)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -153,6 +227,8 @@ fun DomainsScreen(
                 Button(
                     onClick = {
                         hostname = ""
+                        routeName = ""
+                        routeEdited = false
                         error = null
                         selectedProjectId = state.projects.firstOrNull()?.id
                         showAdd = true
@@ -178,8 +254,24 @@ fun DomainsScreen(
                 Column {
                     OutlinedTextField(
                         value = hostname,
-                        onValueChange = { hostname = it },
+                        onValueChange = { newHost ->
+                            hostname = newHost
+                            if (!routeEdited) {
+                                // Suggest the route from the first DNS label.
+                                routeName = newHost.trim().lowercase()
+                                    .substringBefore('.')
+                                    .filter { it.isLetterOrDigit() || it == '-' }
+                            }
+                        },
                         label = { Text("Hostname (e.g. blog.example.com)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = routeName,
+                        onValueChange = { routeName = it; routeEdited = true },
+                        label = { Text("Route name (public path, e.g. blog)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -201,8 +293,14 @@ fun DomainsScreen(
                     if (pid == null) {
                         error = "Choose a website"
                     } else {
-                        viewModel.addDomain(hostname, pid) { err -> error = err }
-                        showAdd = false
+                        // Hostname/route validation reports back
+                        // synchronously; keep the dialog open for it.
+                        var failed = false
+                        viewModel.addDomain(hostname, pid, routeName) { err ->
+                            error = err
+                            failed = true
+                        }
+                        if (!failed) showAdd = false
                     }
                 }) { Text("Add") }
             },

@@ -29,11 +29,12 @@ interface RuntimeAdapter {
 }
 
 /**
- * The honest runtime registry. STATIC has a working engine (Phase 2:
- * the embedded Kotlin HTTP server in core/server). PHP/Node/Python
- * adapters exist as interfaces with an explicit unverified status
- * until their packaged/embedded builds pass AT-012/013/014 on a real
- * device.
+ * The honest runtime registry — static descriptions only. STATIC has
+ * a working engine (Phase 2: the embedded Kotlin HTTP server in
+ * core/server). Since Phase 5/6, the live install/verification
+ * status of PHP/Node/Python comes from [RuntimeManager] (real
+ * .mhpack packages, real verification runs); the notes below stay
+ * deliberately non-committal and no status is claimed here.
  */
 object RuntimeRegistry {
     data class RuntimeInfo(
@@ -53,25 +54,25 @@ object RuntimeRegistry {
         RuntimeInfo(
             kind = "PHP",
             displayName = "PHP",
-            supportNote = "Not verified. Requires an APK-packaged ARM64 build run from nativeLibraryDir (Android 10+ exec rules). No PHP execution is claimed yet.",
+            supportNote = "Provided as a user-installed .mhpack package (Phase 5). Live status — not installed / unverified / verified / failed — is reported by RuntimeManager from real runs; nothing is claimed here.",
             plannedPhase = "Phase 5"
         ),
         RuntimeInfo(
             kind = "NODE",
             displayName = "Node.js",
-            supportNote = "Not verified. Official binaries target glibc, not Android's bionic libc; an Android build must be packaged and tested first.",
+            supportNote = "Provided as a user-installed .mhpack package (Phase 5). Official binaries target glibc, not Android's bionic libc, so a package must be an Android-compatible build; live status comes from RuntimeManager.",
             plannedPhase = "Phase 5"
         ),
         RuntimeInfo(
             kind = "PYTHON",
             displayName = "Python",
-            supportNote = "Not verified. Planned as an embedded in-process interpreter (Chaquopy-style), which avoids the exec restriction.",
+            supportNote = "Provided as a user-installed .mhpack package on the same subsystem as PHP/Node (Phase 6). Live status comes from RuntimeManager; no execution is claimed until a verification run passes.",
             plannedPhase = "Phase 6"
         ),
         RuntimeInfo(
             kind = "MARIADB",
             displayName = "MariaDB (MySQL-compatible)",
-            supportNote = "Evaluation only. A full MariaDB server on unrooted Android is unproven; no MySQL compatibility is claimed.",
+            supportNote = "Feasibility concluded in Phase 6: NOT SUPPORTED. No bionic-compatible server build can run inside the app on current Android; SQLite is the supported local database.",
             plannedPhase = "Phase 6"
         )
     )

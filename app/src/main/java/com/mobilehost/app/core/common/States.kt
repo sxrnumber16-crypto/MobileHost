@@ -23,8 +23,25 @@ sealed interface RuntimeState {
 /** Typed gateway state, always reported separately from local hosting state. */
 sealed interface GatewayState {
     data object NotConfigured : GatewayState
+    data object Disconnected : GatewayState
     data object Connecting : GatewayState
-    data class Connected(val endpoint: String) : GatewayState
+
+    /**
+     * A real tunnel handshake completed. [publicRoutes] maps route
+     * name → public URL exactly as the gateway reported it in
+     * register_ack. A route appears in [verifiedRoutes] only after the
+     * gateway's health-check request for it has round-tripped through
+     * the tunnel and been answered; [healthConfirmed] is true once at
+     * least one such round-trip has completed. Nothing here is set by
+     * a timer or assumed — every field comes from a real frame.
+     */
+    data class Connected(
+        val endpoint: String,
+        val publicRoutes: Map<String, String> = emptyMap(),
+        val verifiedRoutes: Set<String> = emptySet(),
+        val healthConfirmed: Boolean = false
+    ) : GatewayState
+
     data class Reconnecting(val attempt: Int) : GatewayState
     data class Error(val reason: String) : GatewayState
 }

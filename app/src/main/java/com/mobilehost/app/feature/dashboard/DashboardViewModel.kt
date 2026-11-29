@@ -9,6 +9,7 @@ import com.mobilehost.app.core.common.HostingState
 import com.mobilehost.app.core.logging.AppLogger
 import com.mobilehost.app.core.logging.LogEntry
 import com.mobilehost.app.feature.projects.ProjectRepository
+import com.mobilehost.app.gateway.GatewayClient
 import com.mobilehost.app.hosting.HostingController
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -34,12 +35,13 @@ class DashboardViewModel @Inject constructor(
     private val hostingController: HostingController,
     private val metricsProvider: DeviceMetricsProvider,
     projectRepository: ProjectRepository,
+    gatewayClient: GatewayClient,
     logger: AppLogger
 ) : ViewModel() {
 
     private val metricsFlow = kotlinx.coroutines.flow.MutableStateFlow<DeviceMetrics?>(null)
 
-    val uiState: StateFlow<DashboardUiState> = combine(
+    private val baseState = combine(
         hostingController.state,
         metricsFlow,
         projectRepository.projectCount,
@@ -51,10 +53,16 @@ class DashboardViewModel @Inject constructor(
             metrics = metrics,
             totalProjects = total,
             runningProjects = running,
-            gatewayState = GatewayState.NotConfigured, // Phase 4 wires the real provider
             recentLogs = logs.takeLast(5).reversed()
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
+    }
+
+    // Phase 4: the gateway line shows the real tunnel client state.
+    val uiState: StateFlow<DashboardUiState> = combine(
+        baseState,
+        gatewayClient.state
+    ) { base, gatewayState -> base.copy(gatewayState = gatewayState) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
 
     init {
         // Real metrics, sampled while the dashboard is subscribed.

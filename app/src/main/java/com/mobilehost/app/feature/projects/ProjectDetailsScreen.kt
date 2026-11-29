@@ -31,12 +31,16 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mobilehost.app.core.common.InputValidation
 import com.mobilehost.app.core.common.NetworkInfo
 import com.mobilehost.app.core.common.ProjectStatus
 import com.mobilehost.app.core.common.ProjectType
 import com.mobilehost.app.core.database.ProjectEntity
 import com.mobilehost.app.hosting.HostingService
 import com.mobilehost.app.hosting.ServerManager
+import com.mobilehost.app.runtime.RuntimeIds
+import com.mobilehost.app.runtime.RuntimeSnapshot
+import com.mobilehost.app.runtime.RuntimeVerificationStatus
 import com.mobilehost.app.ui.components.ErrorState
 import com.mobilehost.app.ui.components.InfoCard
 import com.mobilehost.app.ui.components.LoadingState
@@ -50,6 +54,22 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/** Human phrasing for a runtime's real verification status, used in the runtime notes. */
+private fun runtimeStatusText(snapshot: RuntimeSnapshot?): String = when (snapshot?.status) {
+    RuntimeVerificationStatus.VERIFIED -> "Verified"
+    RuntimeVerificationStatus.INSTALLED_UNVERIFIED -> "installed but not verified"
+    RuntimeVerificationStatus.FAILED -> "verification failed" +
+        (snapshot.detail?.let { " ($it)" } ?: "")
+    RuntimeVerificationStatus.NOT_INSTALLED, null -> "not installed"
+}
+
+/** State of the environment-variable editor; [originalName] null means "new". */
+private data class EnvDialogState(
+    val name: String,
+    val value: String,
+    val originalName: String?
+)
 
 private fun formatUptime(millis: Long): String {
     val totalSeconds = millis / 1_000
@@ -66,8 +86,15 @@ private fun formatUptime(millis: Long): String {
 @HiltViewModel
 class ProjectDetailsViewModel @Inject constructor(
     private val repository: ProjectRepository,
-    private val serverManager: ServerManager
+    private val serverManager: ServerManager,
+    private val projectEnv: ProjectEnvSettings,
+    private val deployer: ArchiveDeployer,
+    runtimeManager: com.mobilehost.app.runtime.RuntimeManager
 ) : ViewModel() {
+
+    /** Live runtime install/verification state, for the runtime notes below. */
+    val runtimeSnapshots: StateFlow<Map<String, RuntimeSnapshot>> =
+        runtimeManager.snapshots
 
     private val projectIdFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
@@ -87,9 +114,9 @@ class ProjectDetailsViewModel @Inject constructor(
     val serverStats: StateFlow<ServerManager.ServerStats?> = projectIdFlow
         .flatMapLatest { id ->
             if (id == null) {
-                flowOf(null)
+                flowOf<ServerManager.ServerStats?>(null)
             } else {
-                kotlinx.coroutines.flow.flow {
+                kotlinx.coroutines.flow.flow<ServerManager.ServerStats?> {
                     while (true) {
                         emit(serverManager.stats(id))
                         kotlinx.coroutines.delay(1_000)
@@ -99,8 +126,39 @@ class ProjectDetailsViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** The project's environment variables (Phase 7), live from app_settings. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val envVars: StateFlow<Map<String, String>> = projectIdFlow
+        .flatMapLatest { id ->
+            if (id == null) flowOf(emptyMap()) else projectEnv.observeEnv(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     fun load(projectId: String) {
         projectIdFlow.value = projectId
+    }
+
+    fun setEnvVar(projectId: String, name: String, value: String) {
+        viewModelScope.launch { projectEnv.setVariable(projectId, name, value) }
+    }
+
+    fun removeEnvVar(projectId: String, name: String) {
+        viewModelScope.launch { projectEnv.removeVariable(projectId, name) }
+    }
+
+    /** Deploy-from-URL (Phase 7): progress stages, then the real result. */
+    fun deploy(
+        project: ProjectEntity,
+        url: String,
+        onProgress: (String) -> Unit,
+        onResult: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = deployer.deploy(project, url, onProgress)
+            onResult(
+                result.getOrElse { "Deploy failed: ${it.message}" }
+            )
+        }
     }
 
     fun rename(project: ProjectEntity, newName: String) {
@@ -126,6 +184,12 @@ fun ProjectDetailsScreen(
     androidx.compose.runtime.LaunchedEffect(projectId) { viewModel.load(projectId) }
     val project by viewModel.project.collectAsState()
     val serverStats by viewModel.serverStats.collectAsState()
+    val runtimeSnapshots by viewModel.runtimeSnapshots.collectAsState()
+    val envVars by viewModel.envVars.collectAsState()
+    var envDialog by remember { mutableStateOf<EnvDialogState?>(null) }
+    var deployUrl by remember { mutableStateOf("") }
+    var deployStatus by remember { mutableStateOf<String?>(null) }
+    var deployBusy by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
@@ -152,20 +216,58 @@ fun ProjectDetailsScreen(
                         StatusRow("Document root", "/${p.documentRoot}")
                         StatusRow("Project ID", p.id)
                     }
+                    val context = LocalContext.current
+                    val lanIp = remember { NetworkInfo.localIpv4() }
+                    val isRunning = p.status == ProjectStatus.RUNNING
                     if (p.type != ProjectType.STATIC) {
+                        val runtimeId = RuntimeIds.forProjectType(p.type)
+                        val snapshot = runtimeId?.let { runtimeSnapshots[it] }
                         InfoCard("Runtime") {
-                            Text(
-                                "This project's runtime is not verified on Android " +
-                                    "yet, so it cannot be started. MobileHost reports " +
-                                    "this honestly instead of simulating a running app.",
-                                color = MaterialTheme.colorScheme.error
-                            )
+                            when (p.type) {
+                                ProjectType.PHP -> {
+                                    if (snapshot?.status == RuntimeVerificationStatus.VERIFIED) {
+                                        Text(
+                                            "PHP execution is active: .php files in this " +
+                                                "site run through the verified PHP runtime " +
+                                                "(CGI style, one process per request)."
+                                        )
+                                    } else {
+                                        Text(
+                                            "PHP execution is unavailable: the PHP runtime " +
+                                                "is ${runtimeStatusText(snapshot)}. Until a " +
+                                                "PHP package is installed and verified in " +
+                                                "Runtime Manager, .php files are served as " +
+                                                "plain text.",
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                                ProjectType.NODE, ProjectType.PYTHON -> {
+                                    val name = runtimeId?.let { RuntimeIds.displayName(it) }
+                                        ?: p.type.name
+                                    Text(
+                                        "Starting this project runs its app process " +
+                                            "($name entry script) behind a reverse proxy " +
+                                            "on the port below. It requires the $name " +
+                                            "runtime to be Verified in Runtime Manager — " +
+                                            "current status: ${runtimeStatusText(snapshot)}. " +
+                                            "If it is not verified, Start fails and the " +
+                                            "project is marked Error; nothing pretends " +
+                                            "to run.",
+                                        color = if (
+                                            snapshot?.status == RuntimeVerificationStatus.VERIFIED
+                                        ) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        }
+                                    )
+                                }
+                                ProjectType.STATIC -> Unit
+                            }
                         }
-                    } else {
-                        val context = LocalContext.current
-                        val lanIp = remember { NetworkInfo.localIpv4() }
-                        val isRunning = p.status == ProjectStatus.RUNNING
-                        InfoCard("Hosting") {
+                    }
+                    InfoCard("Hosting") {
                             StatusRow(
                                 "Server",
                                 when (p.status) {
@@ -211,13 +313,107 @@ fun ProjectDetailsScreen(
                                 ) { Text("Stop") }
                             }
                             Text(
-                                "Served live from this phone's /${p.documentRoot} folder " +
-                                    "while the server runs. Files outside that folder are " +
-                                    "never web-accessible.",
+                                if (p.type == ProjectType.NODE || p.type == ProjectType.PYTHON) {
+                                    "This port is a reverse proxy to the app process, " +
+                                        "which listens on a private port only the proxy " +
+                                        "can reach."
+                                } else {
+                                    "Served live from this phone's /${p.documentRoot} folder " +
+                                        "while the server runs. Files outside that folder are " +
+                                        "never web-accessible."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                    }
+                    InfoCard("Environment variables") {
+                        if (envVars.isEmpty()) {
+                            Text(
+                                "No variables set. Variables are passed to this " +
+                                    "project's app process (Node/Python) and to " +
+                                    "PHP scripts (CGI environment) when it runs.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            envVars.toSortedMap().forEach { (name, value) ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(name, style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            "••••••••",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    TextButton(onClick = {
+                                        envDialog = EnvDialogState(name, value, name)
+                                    }) { Text("Edit") }
+                                    TextButton(onClick = {
+                                        viewModel.removeEnvVar(p.id, name)
+                                    }) {
+                                        Text(
+                                            "Delete",
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = {
+                            envDialog = EnvDialogState("", "", null)
+                        }) { Text("Add variable") }
+                        Text(
+                            "Values are hidden here and shown only while editing. " +
+                                "Changing a variable takes effect the next time " +
+                                "the project starts.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    InfoCard("Deploy from archive URL (GitHub repo or direct .zip)") {
+                        OutlinedTextField(
+                            value = deployUrl,
+                            onValueChange = { deployUrl = it },
+                            singleLine = true,
+                            label = { Text("GitHub repo URL or HTTPS .zip URL") },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = {
+                                deployBusy = true
+                                deployStatus = "Starting…"
+                                viewModel.deploy(
+                                    p,
+                                    deployUrl,
+                                    onProgress = { stage -> deployStatus = stage },
+                                    onResult = { msg ->
+                                        deployBusy = false
+                                        deployStatus = msg
+                                    }
+                                )
+                            },
+                            enabled = !deployBusy && deployUrl.isNotBlank()
+                        ) { Text(if (deployBusy) "Deploying…" else "Deploy") }
+                        deployStatus?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(it, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Text(
+                            "A GitHub repository link deploys the archive of " +
+                                "its main branch. The download is capped at " +
+                                "50 MB, validated like a ZIP import, and " +
+                                "extracted into this project's document root — " +
+                                "an archive's single top-level folder is " +
+                                "stripped. Existing files with the same name " +
+                                "are replaced.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { onOpenFiles(p.id) }) { Text("File Manager") }
@@ -262,6 +458,64 @@ fun ProjectDetailsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    envDialog?.let { dialog ->
+        var name by remember(dialog) { mutableStateOf(dialog.name) }
+        var value by remember(dialog) { mutableStateOf(dialog.value) }
+        var nameError by remember(dialog) { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { envDialog = null },
+            title = {
+                Text(if (dialog.originalName == null) "Add variable" else "Edit variable")
+            },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it; nameError = null },
+                        singleLine = true,
+                        label = { Text("Name") },
+                        isError = nameError != null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    nameError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = value,
+                        onValueChange = { value = it },
+                        singleLine = true,
+                        label = { Text("Value") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val trimmed = name.trim()
+                    if (!InputValidation.isValidEnvName(trimmed)) {
+                        nameError = "Use letters, digits and underscores, " +
+                            "starting with a letter or underscore"
+                    } else {
+                        val p = project
+                        if (p != null) {
+                            if (dialog.originalName != null &&
+                                dialog.originalName != trimmed
+                            ) {
+                                viewModel.removeEnvVar(p.id, dialog.originalName)
+                            }
+                            viewModel.setEnvVar(p.id, trimmed, value)
+                        }
+                        envDialog = null
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { envDialog = null }) { Text("Cancel") }
             }
         )
     }

@@ -87,4 +87,21 @@ object InputValidation {
 
     fun isValidProjectName(name: String): Boolean =
         name.isNotBlank() && name.length <= 60 && name.none { it in "/\\:*?\"<>|" }
+
+    /**
+     * A gateway route name becomes the first public URL path segment
+     * (/route/…), so it is restricted to lowercase letters, digits and
+     * hyphens, 1–32 chars, never starting or ending with a hyphen.
+     */
+    fun isValidRouteName(route: String): Boolean =
+        Regex("^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$").matches(route)
+
+    /**
+     * Environment variable names follow the POSIX shell convention —
+     * a letter or underscore, then letters, digits or underscores —
+     * so a name saved here is valid for PHP CGI and for Node/Python
+     * process environments alike.
+     */
+    fun isValidEnvName(name: String): Boolean =
+        Regex("^[A-Za-z_][A-Za-z0-9_]*$").matches(name)
 }
