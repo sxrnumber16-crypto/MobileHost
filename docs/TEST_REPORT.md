@@ -1,25 +1,26 @@
 # MobileHost — Test Report
 
-**Phase 1 · 2026-11-28**
+**Phase 1 · 2026-11-28** (build verified 2026-11-29)
 
 ## Automated
 
 | Test | Where | Result |
 |---|---|---|
-| Path traversal rejected (resolveInside) | `ValidationTest` (JVM unit) | Pending first Codespaces build |
-| ZIP entry traversal / absolute paths rejected | `ValidationTest` | Pending first build |
-| Archive shape limits (count, expanded size) | `ValidationTest` | Pending first build |
-| Port / hostname / project-name validation | `ValidationTest` | Pending first build |
-| Log secret redaction | `ValidationTest` | Pending first build |
+| Path traversal rejected (resolveInside) | `ValidationTest` (JVM unit) | PASS - CI run #5, 2026-11-29 |
+| ZIP entry traversal / absolute paths rejected | `ValidationTest` | PASS - CI run #5, 2026-11-29 |
+| Archive shape limits (count, expanded size) | `ValidationTest` | PASS - CI run #5, 2026-11-29 |
+| Port / hostname / project-name validation | `ValidationTest` | PASS - CI run #5, 2026-11-29 |
+| Log secret redaction | `ValidationTest` | PASS - CI run #5, 2026-11-29 |
 
-This table is updated with actual results after the first build —
-results are never pre-filled.
+Updated with actual results from GitHub Actions run #5 (commit 5307285,
+2026-11-29): compile clean, 7/7 unit tests passed, debug APK built and
+released as v0.1.0-phase1.
 
 ## Acceptance matrix (PRD §11) — phase status
 
 | ID | Test | Phase | Status |
 |---|---|---|---|
-| AT-001 | Install and launch | 1 | Awaiting APK |
+| AT-001 | Install and launch | 1 | APK built + released (v0.1.0-phase1); device install not yet run |
 | AT-002 | Create project | 1 | Implemented, awaiting device run |
 | AT-003 | Import ZIP safely | 2 (UI in 1) | Import + validation implemented in Phase 1 file manager |
 | AT-004 | Static hosting serves a real page | 2 | Not started |
