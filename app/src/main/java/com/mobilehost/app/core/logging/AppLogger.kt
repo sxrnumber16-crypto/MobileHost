@@ -51,20 +51,20 @@ class AppLogger @Inject constructor() {
     companion object {
         const val MAX_ENTRIES = 500
 
-        private val secretPatterns = listOf(
-            Regex("(?i)(token|api[_-]?key|password|secret|authorization)\\s*[:=]\\s*\\S+"),
-            Regex("(?i)bearer\\s+\\S+")
-        )
+        // "Bearer" itself must never be swallowed as an Authorization value
+        // (that would leave the real token standing after it), so the
+        // key=value pattern refuses "bearer" as its value and the Bearer
+        // pattern runs afterwards to hide the token.
+        private val keyValueSecret =
+            Regex("""(?i)(token|api[_-]?key|password|secret|authorization)(\s*[:=]\s*)(?!bearer\b)\S+""")
+        private val bearerSecret = Regex("""(?i)bearer\s+\S+""")
 
         /** Redacts secret-shaped values before a line is stored or shown. */
         fun redact(message: String): String {
-            var out = message
-            for (pattern in secretPatterns) {
-                out = pattern.replace(out) { m ->
-                    val head = m.value.substringBefore('=').substringBefore(':')
-                    "$head=•••"
-                }
+            var out = keyValueSecret.replace(message) { m ->
+                "${m.groupValues[1]}${m.groupValues[2]}•••"
             }
+            out = bearerSecret.replace(out, "Bearer •••")
             return out
         }
     }

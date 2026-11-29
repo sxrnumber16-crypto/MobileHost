@@ -35,7 +35,7 @@ object PathSecurity {
 
     /**
      * Validates one ZIP entry before extraction: no absolute paths, no
-     * traversal, no symlinks, bounded entry size.
+     * traversal, bounded entry size.
      */
     fun validateZipEntry(
         entry: ZipEntry,
