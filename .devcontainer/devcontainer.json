@@ -1,0 +1,1 @@
+{"customizations":{"vscode":{"extensions":["fwcd.kotlin"]}},"features":{"ghcr.io/devcontainers-extra/features/AndroidCmdLineTools:1":{}},"image":"mcr.microsoft.com/devcontainers/java:17-bookworm","name":"MobileHost (Android)","postCreateCommand":"bash .devcontainer/setup-android.sh"}

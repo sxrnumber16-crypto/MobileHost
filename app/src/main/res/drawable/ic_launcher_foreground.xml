@@ -1,0 +1,39 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- MobileHost mark: a server stack held in a phone-shaped roundel,
+         with signal waves leaving the top — hosting from your phone. -->
+    <path
+        android:fillColor="#2DD4BF"
+        android:pathData="M30,34 L78,34 A6,6 0 0 1 84,40 L84,50 A6,6 0 0 1 78,56 L30,56 A6,6 0 0 1 24,50 L24,40 A6,6 0 0 1 30,34 Z" />
+    <path
+        android:fillColor="#0B1220"
+        android:pathData="M33,41 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+    <path
+        android:fillColor="#0B1220"
+        android:pathData="M44,42.5 L76,42.5 L76,47 L44,47 Z" />
+    <path
+        android:fillColor="#14B8A6"
+        android:pathData="M30,60 L78,60 A6,6 0 0 1 84,66 L84,76 A6,6 0 0 1 78,82 L30,82 A6,6 0 0 1 24,76 L24,66 A6,6 0 0 1 30,60 Z" />
+    <path
+        android:fillColor="#0B1220"
+        android:pathData="M33,67 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0" />
+    <path
+        android:fillColor="#0B1220"
+        android:pathData="M44,68.5 L76,68.5 L76,73 L44,73 Z" />
+    <!-- signal waves -->
+    <path
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M40,26 A20,20 0 0 1 68,26" />
+    <path
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M46,18 A30,30 0 0 1 62,18" />
+</vector>
