@@ -93,7 +93,7 @@ fun CreateProjectScreen(
                             text = {
                                 Text(
                                     when (candidate) {
-                                        ProjectType.STATIC -> "STATIC — HTML/CSS/JS (Phase 2 engine)"
+                                        ProjectType.STATIC -> "STATIC — HTML/CSS/JS"
                                         ProjectType.PHP -> "PHP — runtime not verified yet (Phase 5)"
                                         ProjectType.NODE -> "NODE — runtime not verified yet (Phase 5)"
                                         ProjectType.PYTHON -> "PYTHON — runtime not verified yet (Phase 6)"

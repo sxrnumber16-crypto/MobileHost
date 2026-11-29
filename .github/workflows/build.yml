@@ -18,6 +18,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # GitHub's ubuntu runners already ship the Android SDK + sdkmanager.
+      # (android-actions/setup-android@v3 is broken: it tries to install the
+      # obsolete "tools" package and fails, so it is not used here.)
       - name: Install SDK packages
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"

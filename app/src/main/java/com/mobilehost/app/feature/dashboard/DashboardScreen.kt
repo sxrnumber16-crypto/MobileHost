@@ -113,9 +113,9 @@ fun DashboardScreen(
                     ) { Text("Restart") }
                 }
                 Text(
-                    "Phase 1: the foreground service lifecycle is live. The HTTP " +
-                        "serving engine attaches in Phase 2 — status above is the " +
-                        "real service state, not a simulation.",
+                    "Start Hosting serves every static website on its own port. " +
+                        "Each website can also be started or stopped on its own " +
+                        "page. Status above is the real service state.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

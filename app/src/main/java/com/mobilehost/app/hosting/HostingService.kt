@@ -13,16 +13,36 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.mobilehost.app.MainActivity
 import com.mobilehost.app.R
+import com.mobilehost.app.core.common.ProjectStatus
+import com.mobilehost.app.core.common.ProjectType
+import com.mobilehost.app.core.database.ProjectEntity
 import com.mobilehost.app.core.logging.AppLogger
+import com.mobilehost.app.feature.projects.ProjectRepository
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
  * User-controlled hosting foreground service.
  *
- * Started only from an explicit user action in the UI. Phase 1 provides
- * the lifecycle, persistent notification and state publication; the
- * HTTP server and runtime supervision attach here in Phase 2/3.
+ * Started only from an explicit user action in the UI. Owns the
+ * lifecycle of every project's static server (Phase 2) through
+ * [ServerManager], and keeps each project's recorded status in sync
+ * with reality: RUNNING only after a real bind, ERROR when a start
+ * fails, STOPPED when its server is down.
+ *
+ * Actions:
+ * - ACTION_START: start the service and every STATIC project.
+ * - ACTION_START_PROJECT (EXTRA_PROJECT_ID): start the service (if
+ *   needed) and just that project.
+ * - ACTION_STOP_PROJECT (EXTRA_PROJECT_ID): stop just that project;
+ *   the service itself stops when nothing remains running.
+ * - ACTION_STOP: stop everything and the service.
+ *
  * Force-stop, shutdown or OS process death ends hosting — documented,
  * never bypassed.
  */
@@ -31,6 +51,10 @@ class HostingService : Service() {
 
     @Inject lateinit var controller: HostingController
     @Inject lateinit var logger: AppLogger
+    @Inject lateinit var serverManager: ServerManager
+    @Inject lateinit var projectRepository: ProjectRepository
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -38,26 +62,96 @@ class HostingService : Service() {
         when (intent?.action) {
             ACTION_STOP -> {
                 logger.i(TAG, "Hosting stop requested by user")
-                controller.onServiceStopped()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                serviceScope.launch {
+                    stopAllServers()
+                    controller.onServiceStopped()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
                 return START_NOT_STICKY
+            }
+            ACTION_STOP_PROJECT -> {
+                val projectId = intent.getStringExtra(EXTRA_PROJECT_ID)
+                if (projectId != null) {
+                    serviceScope.launch {
+                        stopProjectServer(projectId)
+                        if (serverManager.runningCount() == 0) {
+                            controller.onServiceStopped()
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        }
+                    }
+                }
+                return START_STICKY
+            }
+            ACTION_START_PROJECT -> {
+                controller.onServiceStarting()
+                startForegroundWithNotification()
+                val projectId = intent.getStringExtra(EXTRA_PROJECT_ID)
+                serviceScope.launch {
+                    if (projectId != null) {
+                        projectRepository.getProject(projectId)?.let { startProjectServer(it) }
+                    }
+                    controller.onServiceRunning()
+                }
+                return START_STICKY
             }
             else -> {
                 controller.onServiceStarting()
                 startForegroundWithNotification()
-                // Phase 2: the HTTP server starts under supervision here.
-                controller.onServiceRunning()
-                logger.i(TAG, "Hosting service running (Phase 1 lifecycle; HTTP engine arrives in Phase 2)")
+                serviceScope.launch {
+                    startAllProjectServers()
+                    controller.onServiceRunning()
+                }
+                return START_STICKY
             }
         }
-        return START_STICKY
     }
 
     override fun onDestroy() {
+        serverManager.stopAll()
+        serviceScope.cancel()
         controller.onServiceStopped()
         logger.i(TAG, "Hosting service destroyed")
         super.onDestroy()
+    }
+
+    private suspend fun startAllProjectServers() {
+        val projects = projectRepository.allProjects()
+        val staticProjects = projects.filter { it.type == ProjectType.STATIC }
+        if (staticProjects.isEmpty()) {
+            logger.i(TAG, "Hosting service running; no static websites to serve yet")
+            return
+        }
+        staticProjects.forEach { startProjectServer(it) }
+    }
+
+    private suspend fun startProjectServer(project: ProjectEntity) {
+        if (project.type != ProjectType.STATIC) {
+            logger.w(TAG, "Not starting '${project.name}': runtime ${project.type} is not verified yet")
+            return
+        }
+        projectRepository.setStatus(project, ProjectStatus.STARTING)
+        val result = serverManager.start(project, projectRepository.documentRoot(project))
+        if (result.isSuccess) {
+            projectRepository.setStatus(project, ProjectStatus.RUNNING)
+        } else {
+            projectRepository.setStatus(project, ProjectStatus.ERROR)
+        }
+    }
+
+    private suspend fun stopProjectServer(projectId: String) {
+        serverManager.stop(projectId)
+        projectRepository.getProject(projectId)?.let {
+            projectRepository.setStatus(it, ProjectStatus.STOPPED)
+        }
+    }
+
+    private suspend fun stopAllServers() {
+        serverManager.stopAll()
+        projectRepository.allProjects()
+            .filter { it.status == ProjectStatus.RUNNING || it.status == ProjectStatus.STARTING }
+            .forEach { projectRepository.setStatus(it, ProjectStatus.STOPPED) }
     }
 
     private fun startForegroundWithNotification() {
@@ -106,11 +200,24 @@ class HostingService : Service() {
         private const val NOTIFICATION_ID = 1001
         const val ACTION_START = "com.mobilehost.app.action.START_HOSTING"
         const val ACTION_STOP = "com.mobilehost.app.action.STOP_HOSTING"
+        const val ACTION_START_PROJECT = "com.mobilehost.app.action.START_PROJECT"
+        const val ACTION_STOP_PROJECT = "com.mobilehost.app.action.STOP_PROJECT"
+        const val EXTRA_PROJECT_ID = "com.mobilehost.app.extra.PROJECT_ID"
 
         fun startIntent(context: Context): Intent =
             Intent(context, HostingService::class.java).setAction(ACTION_START)
 
         fun stopIntent(context: Context): Intent =
             Intent(context, HostingService::class.java).setAction(ACTION_STOP)
+
+        fun startProjectIntent(context: Context, projectId: String): Intent =
+            Intent(context, HostingService::class.java)
+                .setAction(ACTION_START_PROJECT)
+                .putExtra(EXTRA_PROJECT_ID, projectId)
+
+        fun stopProjectIntent(context: Context, projectId: String): Intent =
+            Intent(context, HostingService::class.java)
+                .setAction(ACTION_STOP_PROJECT)
+                .putExtra(EXTRA_PROJECT_ID, projectId)
     }
 }

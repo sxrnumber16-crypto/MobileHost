@@ -9,8 +9,8 @@ import javax.inject.Singleton
 
 /**
  * Process-wide hosting state, owned by HostingService and observed by
- * the UI. Phase 1 covers the service lifecycle and state publication;
- * the HTTP server itself starts in Phase 2 and will be supervised here.
+ * the UI. The service lifecycle is published here; the per-project HTTP
+ * servers themselves are supervised by [ServerManager] (Phase 2).
  */
 @Singleton
 class HostingController @Inject constructor() {

@@ -1,6 +1,7 @@
 # MobileHost — Test Report
 
 **Phase 1 · 2026-11-28** (build verified 2026-11-29)
+**Phase 2 · 2026-11-29** (static hosting engine; verification pending CI)
 
 ## Automated
 
@@ -23,8 +24,8 @@ released as v0.1.0-phase1.
 | AT-001 | Install and launch | 1 | APK built + released (v0.1.0-phase1); device install not yet run |
 | AT-002 | Create project | 1 | Implemented, awaiting device run |
 | AT-003 | Import ZIP safely | 2 (UI in 1) | Import + validation implemented in Phase 1 file manager |
-| AT-004 | Static hosting serves a real page | 2 | Not started |
-| AT-005 | Multiple projects routed independently | 2 | Not started |
-| AT-006 | Private data not web-accessible | 2 | Design in SECURITY_MODEL |
+| AT-004 | Static hosting serves a real page | 2 | Implemented (StaticFileServer); path/MIME layer unit-tested, device run pending |
+| AT-005 | Multiple projects routed independently | 2 | Implemented (one server per project port); device run pending |
+| AT-006 | Private data not web-accessible | 2 | Enforced by RequestPath containment; traversal tests pass; device run pending |
 | AT-007 | Background behaviour | 3 | Service lifecycle in Phase 1 |
 | AT-008…AT-020 | Gateway, runtimes, backup, security… | 4–8 | Backup create+verify implemented in Phase 1 (restore in Phase 7); rest not started |

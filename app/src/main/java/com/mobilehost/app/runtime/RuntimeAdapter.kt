@@ -29,10 +29,11 @@ interface RuntimeAdapter {
 }
 
 /**
- * The honest Phase 1 registry. Only STATIC has a working engine path
- * (Phase 2). PHP/Node/Python adapters exist as interfaces with an
- * explicit unverified status until their packaged/embedded builds pass
- * AT-012/013/014 on a real device.
+ * The honest runtime registry. STATIC has a working engine (Phase 2:
+ * the embedded Kotlin HTTP server in core/server). PHP/Node/Python
+ * adapters exist as interfaces with an explicit unverified status
+ * until their packaged/embedded builds pass AT-012/013/014 on a real
+ * device.
  */
 object RuntimeRegistry {
     data class RuntimeInfo(
@@ -46,7 +47,7 @@ object RuntimeRegistry {
         RuntimeInfo(
             kind = "STATIC",
             displayName = "Static websites (HTML/CSS/JS)",
-            supportNote = "Engine: embedded Kotlin HTTP server. Arrives in Phase 2.",
+            supportNote = "Engine: embedded Kotlin HTTP server. Live since Phase 2 — serves each static project on its own port.",
             plannedPhase = "Phase 2"
         ),
         RuntimeInfo(

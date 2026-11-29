@@ -1,5 +1,25 @@
 # MobileHost — Changelog
 
+## 0.2.0-phase2 — 2026-11-29
+
+- Phase 2: static hosting engine.
+  - Dependency-free Kotlin HTTP/1.1 static file server
+    (`core/server/StaticFileServer`): GET/HEAD, MIME map, Last-Modified,
+    one server per project on the project's own port.
+  - Request routing (`RequestPath`) with percent-decoding and
+    canonical-path containment: only the project's document root is
+    web-accessible; traversal (raw or encoded) is refused, directories
+    without index.html return 403 — no listings, ever (AT-004/005/006).
+  - `ServerManager` supervises live servers; a project is RUNNING only
+    after a real socket bind, ERROR when the start fails.
+  - HostingService actions: start all static sites, start/stop a single
+    site; project status in Room stays in sync with reality.
+  - Project page gains a Hosting card: real status, this-device and
+    same-Wi-Fi URLs, Start/Stop. Every request is written to Server
+    Logs (tag HTTP/<site>) with path, status and size.
+  - Unit tests for MIME lookup, percent-decoding and path resolution
+    (index serving, 404, traversal, no-listing).
+
 ## 0.1.0-phase1 — 2026-11-28
 
 - Phase 0: repository inspection, architecture and security docs,

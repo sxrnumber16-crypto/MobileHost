@@ -62,9 +62,9 @@ class AppLogger @Inject constructor() {
         /** Redacts secret-shaped values before a line is stored or shown. */
         fun redact(message: String): String {
             var out = keyValueSecret.replace(message) { m ->
-                "${m.groupValues[1]}${m.groupValues[2]}•••"
+                "${m.groupValues[1]}${m.groupValues[2]}\u2022\u2022\u2022"
             }
-            out = bearerSecret.replace(out, "Bearer •••")
+            out = bearerSecret.replace(out, "Bearer \u2022\u2022\u2022")
             return out
         }
     }

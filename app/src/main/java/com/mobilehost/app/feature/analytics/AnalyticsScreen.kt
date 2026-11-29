@@ -35,9 +35,10 @@ import kotlinx.coroutines.delay
 import javax.inject.Inject
 
 /**
- * Analytics (Phase 1 scope): live device + service metrics.
- * Per-website request counts and HTTP error stats require the Phase 2
- * HTTP engine and appear here once it exists — nothing is simulated.
+ * Analytics: live device + service metrics. Since Phase 2 the HTTP
+ * engine records every request in the Server Logs (tag HTTP/<site>);
+ * aggregated per-site statistics build on that real data — nothing is
+ * simulated.
  */
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
@@ -105,10 +106,10 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel = hiltViewModel()) {
             }
             InfoCard("Website traffic") {
                 Text(
-                    "Request counts, HTTP errors and per-site statistics are " +
-                        "recorded by the hosting engine, which arrives in " +
-                        "Phase 2. This panel intentionally shows nothing until " +
-                        "real data exists.",
+                    "Every request is recorded live in Server Logs " +
+                        "(entries tagged HTTP/<site name>), including the " +
+                        "path, status code and response size. Aggregated " +
+                        "per-site charts will be built on that real data.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(4.dp))

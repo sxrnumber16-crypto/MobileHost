@@ -30,6 +30,10 @@ class ProjectRepository @Inject constructor(
     val projects: Flow<List<ProjectEntity>> = projectDao.observeAll()
 
     fun observeProject(id: String): Flow<ProjectEntity?> = projectDao.observeById(id)
+
+    suspend fun getProject(id: String): ProjectEntity? = projectDao.getById(id)
+
+    suspend fun allProjects(): List<ProjectEntity> = projectDao.getAll()
     val projectCount: Flow<Int> = projectDao.observeCount()
     val runningCount: Flow<Int> = projectDao.observeRunningCount()
 

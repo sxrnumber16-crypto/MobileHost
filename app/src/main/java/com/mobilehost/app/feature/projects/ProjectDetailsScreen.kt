@@ -25,12 +25,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mobilehost.app.core.common.NetworkInfo
+import com.mobilehost.app.core.common.ProjectStatus
 import com.mobilehost.app.core.common.ProjectType
 import com.mobilehost.app.core.database.ProjectEntity
+import com.mobilehost.app.hosting.HostingService
 import com.mobilehost.app.ui.components.ErrorState
 import com.mobilehost.app.ui.components.InfoCard
 import com.mobilehost.app.ui.components.LoadingState
@@ -121,11 +126,51 @@ fun ProjectDetailsScreen(
                             )
                         }
                     } else {
-                        InfoCard("Runtime") {
+                        val context = LocalContext.current
+                        val lanIp = remember { NetworkInfo.localIpv4() }
+                        val isRunning = p.status == ProjectStatus.RUNNING
+                        InfoCard("Hosting") {
+                            StatusRow(
+                                "Server",
+                                when (p.status) {
+                                    ProjectStatus.RUNNING -> "Running"
+                                    ProjectStatus.STARTING -> "Starting…"
+                                    ProjectStatus.ERROR -> "Error — could not start (is the port busy?)"
+                                    ProjectStatus.STOPPED -> "Stopped"
+                                }
+                            )
+                            StatusRow("This device", "http://127.0.0.1:${p.internalPort}")
+                            StatusRow(
+                                "Same Wi-Fi",
+                                lanIp?.let { "http://$it:${p.internalPort}" }
+                                    ?: "Not connected to a local network"
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        ContextCompat.startForegroundService(
+                                            context,
+                                            HostingService.startProjectIntent(context, p.id)
+                                        )
+                                    },
+                                    enabled = !isRunning
+                                ) { Text("Start Server") }
+                                OutlinedButton(
+                                    onClick = {
+                                        context.startService(
+                                            HostingService.stopProjectIntent(context, p.id)
+                                        )
+                                    },
+                                    enabled = isRunning
+                                ) { Text("Stop") }
+                            }
                             Text(
-                                "Static engine arrives in Phase 2. The project, its " +
-                                    "files and this management UI are real today; " +
-                                    "serving starts with the Phase 2 HTTP engine."
+                                "Served live from this phone's /${p.documentRoot} folder " +
+                                    "while the server runs. Files outside that folder are " +
+                                    "never web-accessible.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

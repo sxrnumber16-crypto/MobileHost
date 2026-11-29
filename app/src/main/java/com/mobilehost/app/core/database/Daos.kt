@@ -19,6 +19,9 @@ interface ProjectDao {
     @Query("SELECT * FROM projects WHERE id = :id")
     suspend fun getById(id: String): ProjectEntity?
 
+    @Query("SELECT * FROM projects ORDER BY createdAtMillis DESC")
+    suspend fun getAll(): List<ProjectEntity>
+
     @Query("SELECT COUNT(*) FROM projects")
     fun observeCount(): Flow<Int>
 
