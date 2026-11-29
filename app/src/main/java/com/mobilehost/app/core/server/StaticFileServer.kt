@@ -11,6 +11,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * A small, dependency-free HTTP/1.1 static file server for one project.
@@ -36,8 +37,27 @@ class StaticFileServer(
     private val connectionPool = Executors.newCachedThreadPool { runnable ->
         Thread(runnable, "mobilehost-http-conn").apply { isDaemon = true }
     }
+    private val requestsServed = AtomicLong(0)
 
     val isRunning: Boolean get() = running
+
+    /** Wall-clock time of the successful [start], 0 if never started. */
+    var startedAtMillis: Long = 0L
+        private set
+
+    /** Total requests handled since [start], including error replies. */
+    val requestCount: Long get() = requestsServed.get()
+
+    /**
+     * Real liveness for the Phase 3 watchdog: the server socket must
+     * still be open AND the accept thread must still be alive. Either
+     * one gone means this instance serves nothing, whatever the flags
+     * say.
+     */
+    fun isAlive(): Boolean {
+        val socket = serverSocket ?: return false
+        return running && !socket.isClosed && acceptThread?.isAlive == true
+    }
 
     /** Binds and starts accepting. Throws if the port is unavailable. */
     fun start() {
@@ -45,6 +65,7 @@ class StaticFileServer(
         val socket = ServerSocket(port)
         serverSocket = socket
         running = true
+        startedAtMillis = System.currentTimeMillis()
         acceptThread = Thread({ acceptLoop(socket) }, "mobilehost-http-$port")
             .apply { isDaemon = true; start() }
     }
@@ -82,6 +103,7 @@ class StaticFileServer(
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
                 val requestLine = reader.readLine()
                 if (requestLine.isNullOrBlank()) return
+                requestsServed.incrementAndGet()
                 // Drain headers (bounded); static serving needs none of them.
                 var headerLines = 0
                 while (headerLines < 100) {

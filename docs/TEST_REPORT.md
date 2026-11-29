@@ -1,7 +1,8 @@
 # MobileHost — Test Report
 
 **Phase 1 · 2026-11-28** (build verified 2026-11-29)
-**Phase 2 · 2026-11-29** (static hosting engine; verification pending CI)
+**Phase 2 · 2026-11-29** (static hosting engine) — GitHub Actions run #7, commit `1dd6022`: **SUCCESS** (4m 10s), unit tests pass; APK published as Release v0.2.0-phase2 (57.8 MB). Live serving on a real phone still pending Salman's install test.
+**Phase 3 · 2026-11-29** (hosting lifecycle: supervision, health checks, network monitoring, bounded recovery) — **verification pending CI**. RestartPolicy unit tests written (delay sequence, exhaustion, reset); watchdog supervision, network callback and uptime/request stats implemented. NOT tested: the Phase 3 exit criteria about behaviour with the app minimised and the screen off on real devices — no real device is available in this environment, so those remain unverified until an on-device run.
 
 ## Automated
 

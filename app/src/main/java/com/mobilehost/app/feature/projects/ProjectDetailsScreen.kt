@@ -36,6 +36,7 @@ import com.mobilehost.app.core.common.ProjectStatus
 import com.mobilehost.app.core.common.ProjectType
 import com.mobilehost.app.core.database.ProjectEntity
 import com.mobilehost.app.hosting.HostingService
+import com.mobilehost.app.hosting.ServerManager
 import com.mobilehost.app.ui.components.ErrorState
 import com.mobilehost.app.ui.components.InfoCard
 import com.mobilehost.app.ui.components.LoadingState
@@ -50,9 +51,22 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+private fun formatUptime(millis: Long): String {
+    val totalSeconds = millis / 1_000
+    val hours = totalSeconds / 3_600
+    val minutes = (totalSeconds % 3_600) / 60
+    val seconds = totalSeconds % 60
+    return when {
+        hours > 0 -> "${hours}h ${minutes}m"
+        minutes > 0 -> "${minutes}m ${seconds}s"
+        else -> "${seconds}s"
+    }
+}
+
 @HiltViewModel
 class ProjectDetailsViewModel @Inject constructor(
-    private val repository: ProjectRepository
+    private val repository: ProjectRepository,
+    private val serverManager: ServerManager
 ) : ViewModel() {
 
     private val projectIdFlow = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
@@ -61,6 +75,27 @@ class ProjectDetailsViewModel @Inject constructor(
     val project: StateFlow<ProjectEntity?> = projectIdFlow
         .flatMapLatest { id ->
             if (id == null) flowOf(null) else repository.observeProject(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Live stats of the project's server (uptime, requests served,
+     * auto-restarts), re-read from [ServerManager] once a second
+     * while this screen is subscribed; null while no server is up.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val serverStats: StateFlow<ServerManager.ServerStats?> = projectIdFlow
+        .flatMapLatest { id ->
+            if (id == null) {
+                flowOf(null)
+            } else {
+                kotlinx.coroutines.flow.flow {
+                    while (true) {
+                        emit(serverManager.stats(id))
+                        kotlinx.coroutines.delay(1_000)
+                    }
+                }
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -90,6 +125,7 @@ fun ProjectDetailsScreen(
 ) {
     androidx.compose.runtime.LaunchedEffect(projectId) { viewModel.load(projectId) }
     val project by viewModel.project.collectAsState()
+    val serverStats by viewModel.serverStats.collectAsState()
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
@@ -145,6 +181,15 @@ fun ProjectDetailsScreen(
                                 lanIp?.let { "http://$it:${p.internalPort}" }
                                     ?: "Not connected to a local network"
                             )
+                            if (isRunning) {
+                                serverStats?.let { stats ->
+                                    StatusRow("Uptime", formatUptime(stats.uptimeMillis))
+                                    StatusRow("Requests served", stats.requestCount.toString())
+                                    if (stats.restartCount > 0) {
+                                        StatusRow("Auto-restarts", stats.restartCount.toString())
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(

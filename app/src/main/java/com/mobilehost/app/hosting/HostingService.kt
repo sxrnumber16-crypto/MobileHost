@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -35,6 +37,12 @@ import javax.inject.Inject
  * with reality: RUNNING only after a real bind, ERROR when a start
  * fails, STOPPED when its server is down.
  *
+ * Phase 3: [ServerManager] supervises the servers (bounded automatic
+ * restarts; exhaustion lands here and marks the project ERROR), and
+ * this service logs default-network changes while it runs — the
+ * servers bind the wildcard address, so they survive network changes
+ * without a restart.
+ *
  * Actions:
  * - ACTION_START: start the service and every STATIC project.
  * - ACTION_START_PROJECT (EXTRA_PROJECT_ID): start the service (if
@@ -55,6 +63,30 @@ class HostingService : Service() {
     @Inject lateinit var projectRepository: ProjectRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        registerNetworkCallback()
+        // Phase 3 supervision: when ServerManager's bounded restart
+        // policy gives up on a project, mirror a failed manual start —
+        // the project is marked ERROR, and if nothing is left serving
+        // the service stops itself, exactly as for a manual stop of
+        // the last project.
+        serverManager.onRestartExhausted = { projectId ->
+            serviceScope.launch {
+                projectRepository.getProject(projectId)?.let {
+                    projectRepository.setStatus(it, ProjectStatus.ERROR)
+                }
+                if (serverManager.runningCount() == 0) {
+                    controller.onServiceStopped()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -109,11 +141,60 @@ class HostingService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterNetworkCallback()
+        serverManager.onRestartExhausted = null
         serverManager.stopAll()
         serviceScope.cancel()
         controller.onServiceStopped()
         logger.i(TAG, "Hosting service destroyed")
         super.onDestroy()
+    }
+
+    /**
+     * Watches the default network while hosting runs. The static
+     * servers bind the wildcard address (0.0.0.0), so a network change
+     * does not unbind them: the same socket keeps accepting on the new
+     * network, and only the same-Wi-Fi URL (the phone's LAN address)
+     * can change. These events are therefore logged for visibility —
+     * no restart is needed, and none is faked.
+     */
+    private fun registerNetworkCallback() {
+        if (networkCallback != null) return
+        val manager = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                logger.i(
+                    TAG,
+                    "Network available ($network); servers keep serving " +
+                        "on the wildcard bind, LAN address may have changed"
+                )
+            }
+
+            override fun onLost(network: Network) {
+                logger.w(
+                    TAG,
+                    "Network lost ($network); same-Wi-Fi access is down until " +
+                        "a network returns, this-device access is unaffected"
+                )
+            }
+        }
+        try {
+            manager.registerDefaultNetworkCallback(callback)
+            networkCallback = callback
+        } catch (e: Exception) {
+            logger.w(TAG, "Could not register network callback: ${e.message}")
+        }
+    }
+
+    private fun unregisterNetworkCallback() {
+        val callback = networkCallback ?: return
+        networkCallback = null
+        try {
+            getSystemService(ConnectivityManager::class.java)
+                ?.unregisterNetworkCallback(callback)
+        } catch (_: Exception) {
+            // Already unregistered by the system; nothing to clean up.
+        }
     }
 
     private suspend fun startAllProjectServers() {

@@ -1,5 +1,31 @@
 # MobileHost — Changelog
 
+## 0.3.0-phase3 — 2026-11-29
+
+- Phase 3: hosting lifecycle — supervision, health checks, network
+  monitoring, bounded recovery.
+  - `core/server/RestartPolicy`: pure, deterministic bounded-recovery
+    policy — at most 3 automatic restarts per project with 2s / 5s /
+    15s backoff; exhausted after the third; a manual start resets it.
+  - `StaticFileServer` now reports real liveness (`isAlive()`: socket
+    open AND accept thread alive), `startedAtMillis` and a running
+    `requestCount`.
+  - `ServerManager` runs a watchdog while any server is up (checks
+    every ~15s): a dead server is restarted under the RestartPolicy
+    with every event logged (death detected, restart attempt n,
+    success, policy exhausted). On exhaustion the project is marked
+    ERROR via HostingService, mirroring a failed manual start. Manual
+    start/stop resets/removes supervision for that project; the
+    watchdog stops when nothing remains.
+  - `HostingService` registers a `ConnectivityManager` network
+    callback while running and logs onAvailable/onLost (servers bind
+    the wildcard address, so they survive network changes; only the
+    LAN address can change).
+  - Project page Hosting card shows live uptime and requests served
+    while running, plus "Auto-restarts: n" when restarts happened.
+  - Unit tests for the restart policy (delay sequence, exhaustion,
+    reset on manual start).
+
 ## 0.2.0-phase2 — 2026-11-29
 
 - Phase 2: static hosting engine.
