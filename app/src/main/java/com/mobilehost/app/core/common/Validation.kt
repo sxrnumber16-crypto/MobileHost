@@ -49,11 +49,11 @@ object PathSecurity {
         if (name.split('/', '\\').any { it == ".." }) {
             return ZipVerdict(false, "Path traversal entry: $name")
         }
-        // Unix symlink entries carry file-type bits in external attributes.
-        val unixMode = (entry.externalAttributes ushr 16).toInt()
-        if ((unixMode and 0xF000) == 0xA000) {
-            return ZipVerdict(false, "Symlink entry not allowed: $name")
-        }
+        // Note: ZipEntry exposes no external-attributes API on Android, so
+        // symlink entries cannot be detected here. Extraction writes entry
+        // bytes as regular files and containment-checks every target path
+        // (FileRepository), so a symlink entry cannot create a link or
+        // escape the project folder.
         if (!entry.isDirectory && entry.size > maxEntryBytes) {
             return ZipVerdict(false, "Entry too large: $name")
         }

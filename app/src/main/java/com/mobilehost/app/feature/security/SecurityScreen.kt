@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -60,7 +61,7 @@ fun SecurityScreen(
             InfoCard("Security posture (always on)") {
                 Text("• No management interface is exposed on any network interface.")
                 Text("• Hosted files are served only from each project's own document root; config, credentials, backups and logs are never web-accessible.")
-                Text("• ZIP imports are validated against path traversal, symlinks and size bombs before extraction.")
+                Text("• ZIP imports are validated against path traversal and size bombs before extraction, and every extracted file is containment-checked inside the project folder.")
                 Text("• Gateway credentials will be stored with Android Keystore encryption — never in plain text, never in source code.")
                 Text("• Secrets are redacted from logs automatically.")
                 Text("• Hosted apps share this app's UID: process separation, not container isolation. Imported code runs only after your explicit trust acknowledgement (runtime phases).")

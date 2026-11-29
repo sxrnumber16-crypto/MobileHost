@@ -20,8 +20,10 @@
 
 ## Input & file safety
 
-- ZIP import: reject absolute paths, `..` traversal, symlinks, entry
-  count and expanded-size bombs; validate before extracting anything.
+- ZIP import: reject absolute paths, `..` traversal, entry count and
+  expanded-size bombs; validate before extracting anything, and
+  containment-check every extracted file (entry bytes are always written
+  as regular files, so symlink entries cannot create links).
 - All user-controlled paths, ports, hostnames and config values are
   validated at the domain layer.
 - Upload size and request rate limits are enforced in the server.
