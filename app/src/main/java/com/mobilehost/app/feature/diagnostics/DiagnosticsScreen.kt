@@ -43,14 +43,14 @@ fun DiagnosticsScreen(onBack: () -> Unit) {
                         "and processes stay on this device."
                 )
                 Spacer(Modifier.height(8.dp))
-                StatusRow("Version", "0.1.0-phase1")
+                StatusRow("Version", "1.1.0")
                 StatusRow("Build type", "Phase 1 foundation")
             }
             InfoCard("Device compatibility") {
                 StatusRow("Device", "${report.manufacturer} ${report.model}")
                 StatusRow("Android", "${report.androidRelease} (API ${report.sdkInt})")
-                StatusRow("Primary ABI", report.primaryAbi)
-                StatusRow("All ABIs", report.supportedAbis.joinToString(", "))
+                StatusRow("Primary ABI", report.primaryAbi, monoValue = true)
+                StatusRow("All ABIs", report.supportedAbis.joinToString(", "), monoValue = true)
                 StatusRow("RAM total", formatBytes(report.ramTotalBytes))
                 StatusRow("Storage free", formatBytes(report.storageFreeBytes))
             }

@@ -1,5 +1,34 @@
 # MobileHost — Changelog
 
+## 1.1.0 — 2026-11-29
+
+UI/UX polish release — a visual pass only; no behaviour, logic or
+navigation changes.
+
+- **Design system**: one token layer for the whole app (ui-ux-pro-max
+  Dark Mode OLED direction) — background #0F172A, card surface
+  #1B2336, brand teal #2DD4BF, semantic status colours (green only
+  for RUNNING/VERIFIED, amber for STARTING/PENDING, red for
+  errors/destructive), primary text #F8FAFC, muted text #94A3B8,
+  border #2B3852; a single type scale (platform sans; monospace for
+  URLs, IPs, ports, logs, code and hashes) and a 4/8/12/16/20/24/32dp
+  spacing scale with 16dp screen padding everywhere.
+- **Shared components**: MHCard (16dp radius, 16dp padding, 1dp
+  border, flat), MHSectionHeader, MHPrimaryButton /
+  MHSecondaryButton / MHDangerButton (12dp radius, ≥48dp tall),
+  MHStatusChip (status → colour mapping used app-wide), MHListRow
+  and MHEmptyState; every screen refactored onto them — consistent
+  app bars, aligned rows, equal button heights, empty states where
+  lists can be empty.
+- **New app icon**: artwork made with ChatGPT (phone + server +
+  signal mark on deep navy), shipped as legacy launcher PNGs at all
+  densities plus an adaptive icon (navy background, foreground inset
+  into the safe zone).
+- **Splash screen**: Android 12+ splash via a dedicated theme —
+  navy background with the new icon artwork, handing over to the
+  main theme with no colour flash; older Android versions launch
+  straight into the same navy window background.
+
 ## 1.0.0 — 2026-11-29
 
 First complete release: a native Android app (Kotlin, Jetpack

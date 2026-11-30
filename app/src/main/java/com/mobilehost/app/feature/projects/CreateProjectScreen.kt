@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -28,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import com.mobilehost.app.core.common.ProjectType
+import com.mobilehost.app.ui.components.MHPrimaryButton
 import com.mobilehost.app.ui.components.ScreenTopBar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -110,6 +110,9 @@ fun CreateProjectScreen(
                 onValueChange = { portText = it.filter { c -> c.isDigit() } },
                 label = { Text("Internal port (1024–65535)") },
                 singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = com.mobilehost.app.ui.theme.Mono
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
             if (type != ProjectType.STATIC) {
@@ -126,12 +129,13 @@ fun CreateProjectScreen(
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(4.dp))
-            Button(
+            MHPrimaryButton(
+                text = if (busy) "Creating…" else "Create Website",
                 onClick = {
                     val port = portText.toIntOrNull()
                     if (port == null) {
                         error = "Enter a valid port"
-                        return@Button
+                        return@MHPrimaryButton
                     }
                     busy = true
                     scope.launch {
@@ -145,7 +149,7 @@ fun CreateProjectScreen(
                 },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (busy) "Creating…" else "Create Website") }
+            )
         }
     }
 }

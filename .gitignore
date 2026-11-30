@@ -13,3 +13,7 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+
+# Python (gateway-server tooling)
+__pycache__/
+*.pyc

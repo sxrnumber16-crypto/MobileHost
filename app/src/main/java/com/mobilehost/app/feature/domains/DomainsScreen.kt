@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,8 +35,12 @@ import com.mobilehost.app.feature.projects.ProjectRepository
 import com.mobilehost.app.gateway.GatewayClient
 import com.mobilehost.app.gateway.GatewaySettings
 import com.mobilehost.app.ui.components.InfoCard
+import com.mobilehost.app.ui.components.MHPrimaryButton
+import com.mobilehost.app.ui.components.MHSecondaryButton
+import com.mobilehost.app.ui.components.MHStatusChip
 import com.mobilehost.app.ui.components.ScreenTopBar
-import com.mobilehost.app.ui.components.StatusRow
+import com.mobilehost.app.ui.theme.Dimens
+import com.mobilehost.app.ui.theme.Mono
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -196,35 +198,52 @@ fun DomainsScreen(
                         val route = state.routeNames[domain.id]
                         val status = state.displayStatus[domain.id]
                             ?: domain.verificationStatus
-                        StatusRow(domain.hostname, status)
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text(
+                                domain.hostname,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontFamily = Mono
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            MHStatusChip(status)
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
                             Text(
                                 "→ $projectName" +
                                     (route?.let { " · route: /$it" } ?: "") +
                                     " · TLS: ${domain.tlsStatus}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
-                            OutlinedButton(onClick = { removeTarget = domain }) {
-                                Text("Remove")
-                            }
+                            MHSecondaryButton(
+                                text = "Remove",
+                                onClick = { removeTarget = domain }
+                            )
                         }
                         state.publicUrls[domain.id]?.let { url ->
                             Text(
                                 "Public: $url" +
                                     if (status == "VERIFIED") "" else " (health check pending)",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = Mono
+                                ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(Dimens.Space12))
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Button(
+                Spacer(Modifier.height(Dimens.Space8))
+                MHPrimaryButton(
+                    text = "Add Domain",
                     onClick = {
                         hostname = ""
                         routeName = ""
@@ -234,7 +253,7 @@ fun DomainsScreen(
                         showAdd = true
                     },
                     enabled = state.projects.isNotEmpty()
-                ) { Text("Add Domain") }
+                )
                 if (state.projects.isEmpty()) {
                     Text(
                         "Create a website first, then map a domain to it.",
@@ -265,6 +284,7 @@ fun DomainsScreen(
                         },
                         label = { Text("Hostname (e.g. blog.example.com)") },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))
@@ -273,6 +293,7 @@ fun DomainsScreen(
                         onValueChange = { routeName = it; routeEdited = true },
                         label = { Text("Route name (public path, e.g. blog)") },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(8.dp))

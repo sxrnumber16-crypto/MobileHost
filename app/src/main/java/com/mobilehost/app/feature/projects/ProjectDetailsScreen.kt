@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,8 +42,14 @@ import com.mobilehost.app.runtime.RuntimeVerificationStatus
 import com.mobilehost.app.ui.components.ErrorState
 import com.mobilehost.app.ui.components.InfoCard
 import com.mobilehost.app.ui.components.LoadingState
+import com.mobilehost.app.ui.components.MHDangerButton
+import com.mobilehost.app.ui.components.MHPrimaryButton
+import com.mobilehost.app.ui.components.MHSecondaryButton
+import com.mobilehost.app.ui.components.MHStatusChip
 import com.mobilehost.app.ui.components.ScreenTopBar
 import com.mobilehost.app.ui.components.StatusRow
+import com.mobilehost.app.ui.theme.Dimens
+import com.mobilehost.app.ui.theme.Mono
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -211,10 +215,21 @@ fun ProjectDetailsScreen(
                 ) {
                     InfoCard("Details") {
                         StatusRow("Type", p.type.name)
-                        StatusRow("Status", p.status.name)
-                        StatusRow("Internal port", p.internalPort.toString())
-                        StatusRow("Document root", "/${p.documentRoot}")
-                        StatusRow("Project ID", p.id)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Status",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MHStatusChip(p.status.name)
+                        }
+                        StatusRow("Internal port", p.internalPort.toString(), monoValue = true)
+                        StatusRow("Document root", "/${p.documentRoot}", monoValue = true)
+                        StatusRow("Project ID", p.id, monoValue = true)
                     }
                     val context = LocalContext.current
                     val lanIp = remember { NetworkInfo.localIpv4() }
@@ -268,20 +283,42 @@ fun ProjectDetailsScreen(
                         }
                     }
                     InfoCard("Hosting") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Server",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MHStatusChip(
+                                    when (p.status) {
+                                        ProjectStatus.RUNNING -> "Running"
+                                        ProjectStatus.STARTING -> "Starting"
+                                        ProjectStatus.ERROR -> "Error"
+                                        ProjectStatus.STOPPED -> "Stopped"
+                                    }
+                                )
+                            }
+                            if (p.status == ProjectStatus.ERROR) {
+                                Text(
+                                    "Could not start — is the port busy?",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
                             StatusRow(
-                                "Server",
-                                when (p.status) {
-                                    ProjectStatus.RUNNING -> "Running"
-                                    ProjectStatus.STARTING -> "Starting…"
-                                    ProjectStatus.ERROR -> "Error — could not start (is the port busy?)"
-                                    ProjectStatus.STOPPED -> "Stopped"
-                                }
+                                "This device",
+                                "http://127.0.0.1:${p.internalPort}",
+                                monoValue = true
                             )
-                            StatusRow("This device", "http://127.0.0.1:${p.internalPort}")
                             StatusRow(
                                 "Same Wi-Fi",
                                 lanIp?.let { "http://$it:${p.internalPort}" }
-                                    ?: "Not connected to a local network"
+                                    ?: "Not connected to a local network",
+                                monoValue = true
                             )
                             if (isRunning) {
                                 serverStats?.let { stats ->
@@ -292,25 +329,29 @@ fun ProjectDetailsScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(12.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
+                            Spacer(Modifier.height(Dimens.Space12))
+                            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                                MHPrimaryButton(
+                                    text = "Start Server",
                                     onClick = {
                                         ContextCompat.startForegroundService(
                                             context,
                                             HostingService.startProjectIntent(context, p.id)
                                         )
                                     },
-                                    enabled = !isRunning
-                                ) { Text("Start Server") }
-                                OutlinedButton(
+                                    enabled = !isRunning,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                MHSecondaryButton(
+                                    text = "Stop",
                                     onClick = {
                                         context.startService(
                                             HostingService.stopProjectIntent(context, p.id)
                                         )
                                     },
-                                    enabled = isRunning
-                                ) { Text("Stop") }
+                                    enabled = isRunning,
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                             Text(
                                 if (p.type == ProjectType.NODE || p.type == ProjectType.PYTHON) {
@@ -337,11 +378,18 @@ fun ProjectDetailsScreen(
                         } else {
                             envVars.toSortedMap().forEach { (name, value) ->
                                 Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = Dimens.Space4),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(name, style = MaterialTheme.typography.bodyLarge)
+                                        Text(
+                                            name,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                fontFamily = Mono
+                                            )
+                                        )
                                         Text(
                                             "••••••••",
                                             style = MaterialTheme.typography.bodyMedium,
@@ -362,10 +410,13 @@ fun ProjectDetailsScreen(
                                 }
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = {
-                            envDialog = EnvDialogState("", "", null)
-                        }) { Text("Add variable") }
+                        Spacer(Modifier.height(Dimens.Space8))
+                        MHSecondaryButton(
+                            text = "Add variable",
+                            onClick = {
+                                envDialog = EnvDialogState("", "", null)
+                            }
+                        )
                         Text(
                             "Values are hidden here and shown only while editing. " +
                                 "Changing a variable takes effect the next time " +
@@ -380,10 +431,14 @@ fun ProjectDetailsScreen(
                             onValueChange = { deployUrl = it },
                             singleLine = true,
                             label = { Text("GitHub repo URL or HTTPS .zip URL") },
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = Mono
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Button(
+                        Spacer(Modifier.height(Dimens.Space8))
+                        MHPrimaryButton(
+                            text = if (deployBusy) "Deploying…" else "Deploy",
                             onClick = {
                                 deployBusy = true
                                 deployStatus = "Starting…"
@@ -398,7 +453,7 @@ fun ProjectDetailsScreen(
                                 )
                             },
                             enabled = !deployBusy && deployUrl.isNotBlank()
-                        ) { Text(if (deployBusy) "Deploying…" else "Deploy") }
+                        )
                         deployStatus?.let {
                             Spacer(Modifier.height(8.dp))
                             Text(it, color = MaterialTheme.colorScheme.primary)
@@ -415,18 +470,32 @@ fun ProjectDetailsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onOpenFiles(p.id) }) { Text("File Manager") }
-                        OutlinedButton(onClick = onOpenLogs) { Text("View Logs") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                        MHPrimaryButton(
+                            text = "File Manager",
+                            onClick = { onOpenFiles(p.id) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MHSecondaryButton(
+                            text = "View Logs",
+                            onClick = onOpenLogs,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = {
-                            renameText = p.name
-                            showRename = true
-                        }) { Text("Rename") }
-                        OutlinedButton(onClick = { showDeleteConfirm = true }) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
-                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                        MHSecondaryButton(
+                            text = "Rename",
+                            onClick = {
+                                renameText = p.name
+                                showRename = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        MHDangerButton(
+                            text = "Delete",
+                            onClick = { showDeleteConfirm = true },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(

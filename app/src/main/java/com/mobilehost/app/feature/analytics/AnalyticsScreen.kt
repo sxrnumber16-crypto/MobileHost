@@ -2,8 +2,10 @@ package com.mobilehost.app.feature.analytics
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +30,7 @@ import com.mobilehost.app.core.common.HostingState
 import com.mobilehost.app.core.common.formatBytes
 import com.mobilehost.app.hosting.HostingController
 import com.mobilehost.app.ui.components.InfoCard
+import com.mobilehost.app.ui.components.MHStatusChip
 import com.mobilehost.app.ui.components.ScreenTopBar
 import com.mobilehost.app.ui.components.StatusRow
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -83,19 +86,35 @@ fun AnalyticsScreen(viewModel: AnalyticsViewModel = hiltViewModel()) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             InfoCard("Hosting") {
-                StatusRow(
-                    "Service state",
-                    when (val hs = hostingState) {
-                        is HostingState.Running -> {
-                            val mins = (System.currentTimeMillis() - hs.sinceMillis) / 60_000
-                            "Running (${mins} min this session)"
-                        }
-                        is HostingState.Stopped -> "Stopped"
-                        is HostingState.Starting -> "Starting…"
-                        is HostingState.Degraded -> "Degraded — ${hs.reason}"
-                        is HostingState.Error -> "Error — ${hs.reason}"
+                val (chipText, detailText) = when (val hs = hostingState) {
+                    is HostingState.Running -> {
+                        val mins = (System.currentTimeMillis() - hs.sinceMillis) / 60_000
+                        "Running" to "Running (${mins} min this session)"
                     }
-                )
+                    is HostingState.Stopped -> "Stopped" to null
+                    is HostingState.Starting -> "Starting" to null
+                    is HostingState.Degraded -> "Degraded" to "Degraded — ${hs.reason}"
+                    is HostingState.Error -> "Error" to "Error — ${hs.reason}"
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Service state",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MHStatusChip(chipText)
+                }
+                if (detailText != null) {
+                    Text(
+                        detailText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             InfoCard("Resources (live)") {
                 val m = metrics

@@ -9,13 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -34,8 +33,15 @@ import com.mobilehost.app.runtime.RuntimeManager
 import com.mobilehost.app.runtime.RuntimeSnapshot
 import com.mobilehost.app.runtime.RuntimeVerificationStatus
 import com.mobilehost.app.ui.components.InfoCard
+import com.mobilehost.app.ui.components.MHDangerButton
+import com.mobilehost.app.ui.components.MHPrimaryButton
+import com.mobilehost.app.ui.components.MHSecondaryButton
+import com.mobilehost.app.ui.components.MHStatusChip
 import com.mobilehost.app.ui.components.ScreenTopBar
 import com.mobilehost.app.ui.components.StatusRow
+import com.mobilehost.app.ui.theme.Dimens
+import com.mobilehost.app.ui.theme.MHColors
+import com.mobilehost.app.ui.theme.Mono
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -180,10 +186,11 @@ fun RuntimesScreen(
             notice?.let { message ->
                 InfoCard("Result") {
                     Text(message)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(onClick = { viewModel.dismissNotice() }) {
-                        Text("Dismiss")
-                    }
+                    Spacer(Modifier.height(Dimens.Space8))
+                    MHSecondaryButton(
+                        text = "Dismiss",
+                        onClick = { viewModel.dismissNotice() }
+                    )
                 }
             }
             RuntimeIds.ALL.forEach { id ->
@@ -252,13 +259,24 @@ private fun RuntimeCard(
 ) {
     val displayName = RuntimeIds.displayName(snapshot.id)
     InfoCard(displayName) {
-        StatusRow("Status", statusLabel(snapshot.status))
-        snapshot.version?.let { StatusRow("Installed version", it) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text(
+                "Status",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            MHStatusChip(statusLabel(snapshot.status))
+        }
+        snapshot.version?.let { StatusRow("Installed version", it, monoValue = true) }
         if (processRunning) {
-            StatusRow("Process", "Running")
+            StatusRow("Process", "Running", valueColor = MHColors.Success)
         }
         snapshot.detail?.let { detail ->
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Dimens.Space4))
             Text(
                 detail,
                 style = MaterialTheme.typography.bodyMedium,
@@ -269,33 +287,48 @@ private fun RuntimeCard(
                 }
             )
         }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onInstall, enabled = !busy) {
-                Text(if (snapshot.isInstalled) "Replace Package" else "Install Package")
-            }
+        Spacer(Modifier.height(Dimens.Space8))
+        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+            MHPrimaryButton(
+                text = if (snapshot.isInstalled) "Replace Package" else "Install Package",
+                onClick = onInstall,
+                enabled = !busy,
+                modifier = Modifier.weight(1f)
+            )
             if (snapshot.isInstalled) {
-                Button(onClick = onVerify, enabled = !busy) {
-                    Text(if (busy) "Verifying…" else "Verify")
-                }
+                MHPrimaryButton(
+                    text = if (busy) "Verifying…" else "Verify",
+                    onClick = onVerify,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
         if (snapshot.isInstalled || processRunning) {
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Spacer(Modifier.height(Dimens.Space8))
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
                 if (processRunning) {
-                    OutlinedButton(onClick = onStopProcess) { Text("Stop Process") }
+                    MHSecondaryButton(
+                        text = "Stop Process",
+                        onClick = onStopProcess,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                OutlinedButton(onClick = onToggleLog) {
-                    Text(if (logText != null) "Hide Log" else "View Log")
-                }
-                OutlinedButton(onClick = onUninstall, enabled = !busy) {
-                    Text("Remove", color = MaterialTheme.colorScheme.error)
-                }
+                MHSecondaryButton(
+                    text = if (logText != null) "Hide Log" else "View Log",
+                    onClick = onToggleLog,
+                    modifier = Modifier.weight(1f)
+                )
+                MHDangerButton(
+                    text = "Remove",
+                    onClick = onUninstall,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
         if (!snapshot.isInstalled) {
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Dimens.Space4))
             Text(
                 "No package installed. Install a $displayName .mhpack " +
                     "package to make this runtime available.",
@@ -304,10 +337,10 @@ private fun RuntimeCard(
             )
         }
         logText?.let { text ->
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(Dimens.Space8))
             Text(
                 text.ifBlank { "(log is empty)" },
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = Mono)
             )
         }
     }

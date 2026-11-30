@@ -23,6 +23,7 @@ import com.mobilehost.app.core.database.AuditDao
 import com.mobilehost.app.core.database.AuditEventEntity
 import com.mobilehost.app.ui.components.InfoCard
 import com.mobilehost.app.ui.components.ScreenTopBar
+import com.mobilehost.app.ui.theme.Dimens
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -60,10 +61,15 @@ fun SecurityScreen(
         ) {
             InfoCard("Security posture (always on)") {
                 Text("• No management interface is exposed on any network interface.")
+                Spacer(Modifier.height(Dimens.Space8))
                 Text("• Hosted files are served only from each project's own document root; config, credentials, backups and logs are never web-accessible.")
+                Spacer(Modifier.height(Dimens.Space8))
                 Text("• ZIP imports are validated against path traversal and size bombs before extraction, and every extracted file is containment-checked inside the project folder.")
+                Spacer(Modifier.height(Dimens.Space8))
                 Text("• Gateway credentials will be stored with Android Keystore encryption — never in plain text, never in source code.")
+                Spacer(Modifier.height(Dimens.Space8))
                 Text("• Secrets are redacted from logs automatically.")
+                Spacer(Modifier.height(Dimens.Space8))
                 Text("• Hosted apps share this app's UID: process separation, not container isolation. Imported code runs only after your explicit trust acknowledgement (runtime phases).")
             }
             InfoCard("App lock") {
@@ -85,9 +91,11 @@ fun SecurityScreen(
                         Text(
                             "${format.format(Date(event.timestampMillis))} · " +
                                 "${event.action} · ${event.targetId ?: ""} · ${event.result}",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = com.mobilehost.app.ui.theme.Mono
+                            )
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Dimens.Space4))
                     }
                 }
             }

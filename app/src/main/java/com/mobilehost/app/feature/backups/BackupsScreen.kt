@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,8 +30,12 @@ import com.mobilehost.app.core.database.ProjectEntity
 import com.mobilehost.app.feature.files.FileRepository
 import com.mobilehost.app.feature.projects.ProjectRepository
 import com.mobilehost.app.ui.components.InfoCard
+import com.mobilehost.app.ui.components.MHPrimaryButton
+import com.mobilehost.app.ui.components.MHSecondaryButton
+import com.mobilehost.app.ui.components.MHStatusChip
 import com.mobilehost.app.ui.components.ScreenTopBar
-import com.mobilehost.app.ui.components.StatusRow
+import com.mobilehost.app.ui.theme.Dimens
+import com.mobilehost.app.ui.theme.Mono
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -240,16 +243,24 @@ fun BackupsScreen(
                 } else {
                     state.projects.forEach { project ->
                         Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = Dimens.Space4),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
-                            Text(project.name, style = MaterialTheme.typography.bodyLarge)
-                            Button(onClick = {
-                                notice = "Creating backup…"
-                                viewModel.createBackup(project) { msg -> notice = msg }
-                            }) { Text("Back up") }
+                            Text(
+                                project.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MHPrimaryButton(
+                                text = "Back up",
+                                onClick = {
+                                    notice = "Creating backup…"
+                                    viewModel.createBackup(project) { msg -> notice = msg }
+                                }
+                            )
                         }
-                        Spacer(Modifier.height(8.dp))
                     }
                 }
                 Text(
@@ -267,25 +278,40 @@ fun BackupsScreen(
                     )
                 } else {
                     state.backups.forEach { backup ->
-                        StatusRow(
-                            format.format(Date(backup.createdAtMillis)),
-                            backup.status
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text(
+                                format.format(Date(backup.createdAtMillis)),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = Mono
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MHStatusChip(backup.status)
+                        }
                         Text(
                             backup.destinationDescription,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = Mono
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            Button(onClick = {
-                                notice = "Restoring…"
-                                viewModel.restoreBackup(backup) { msg -> notice = msg }
-                            }) { Text("Restore") }
+                            MHSecondaryButton(
+                                text = "Restore",
+                                onClick = {
+                                    notice = "Restoring…"
+                                    viewModel.restoreBackup(backup) { msg -> notice = msg }
+                                }
+                            )
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(Dimens.Space12))
                     }
                 }
             }

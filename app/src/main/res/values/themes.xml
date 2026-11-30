@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Main theme. Window background matches the design-system
+         background (#0F172A) and the splash background, so launching
+         never flashes a different colour. -->
     <style name="Theme.MobileHost" parent="android:Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#0B1220</item>
-        <item name="android:navigationBarColor">#0B1220</item>
+        <item name="android:windowBackground">#0F172A</item>
+        <item name="android:statusBarColor">#0F172A</item>
+        <item name="android:navigationBarColor">#0F172A</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- Splash theme (pre-API 31 fallback): same colours as the main
+         theme; the real splash attributes live in values-v31. -->
+    <style name="Theme.MobileHost.Splash" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F172A</item>
+        <item name="android:statusBarColor">#0F172A</item>
+        <item name="android:navigationBarColor">#0F172A</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

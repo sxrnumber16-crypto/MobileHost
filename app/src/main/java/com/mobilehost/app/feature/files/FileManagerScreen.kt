@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -49,7 +51,9 @@ import com.mobilehost.app.core.common.formatBytes
 import com.mobilehost.app.ui.components.EmptyState
 import com.mobilehost.app.ui.components.ErrorState
 import com.mobilehost.app.ui.components.LoadingState
+import com.mobilehost.app.ui.components.MHListRow
 import com.mobilehost.app.ui.components.ScreenTopBar
+import com.mobilehost.app.ui.theme.Dimens
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -155,20 +159,34 @@ fun FileManagerScreen(
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Files · ${if (currentDir.isBlank()) "/" else "/$currentDir"}", onBack)
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.ScreenPadding, vertical = Dimens.Space8),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)
         ) {
-            OutlinedButton(onClick = {
-                zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
-            }) {
+            OutlinedButton(
+                onClick = {
+                    zipPicker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                },
+                shape = RoundedCornerShape(Dimens.ButtonRadius),
+                modifier = Modifier.heightIn(min = Dimens.MinTouchTarget)
+            ) {
                 Icon(Icons.Filled.UploadFile, contentDescription = null)
                 Text(" Import ZIP")
             }
-            OutlinedButton(onClick = { createName = ""; createKind = "file" }) {
+            OutlinedButton(
+                onClick = { createName = ""; createKind = "file" },
+                shape = RoundedCornerShape(Dimens.ButtonRadius),
+                modifier = Modifier.heightIn(min = Dimens.MinTouchTarget)
+            ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Text(" File")
             }
-            OutlinedButton(onClick = { createName = ""; createKind = "folder" }) {
+            OutlinedButton(
+                onClick = { createName = ""; createKind = "folder" },
+                shape = RoundedCornerShape(Dimens.ButtonRadius),
+                modifier = Modifier.heightIn(min = Dimens.MinTouchTarget)
+            ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Text(" Folder")
             }
@@ -176,7 +194,10 @@ fun FileManagerScreen(
         notice?.let {
             Text(
                 it,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(
+                    horizontal = Dimens.ScreenPadding,
+                    vertical = Dimens.Space4
+                ),
                 color = MaterialTheme.colorScheme.primary
             )
         }
@@ -188,18 +209,13 @@ fun FileManagerScreen(
                 LazyColumn(Modifier.fillMaxSize()) {
                     if (currentDir.isNotBlank()) {
                         item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        currentDir = currentDir.substringBeforeLast('/', "")
-                                    }
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.ArrowUpward, contentDescription = null)
-                                Text("  .. (up)")
-                            }
+                            MHListRow(
+                                title = ".. (up)",
+                                icon = Icons.Filled.ArrowUpward,
+                                onClick = {
+                                    currentDir = currentDir.substringBeforeLast('/', "")
+                                }
+                            )
                         }
                     }
                     if (items!!.isEmpty() && currentDir.isBlank()) {
@@ -212,69 +228,61 @@ fun FileManagerScreen(
                     }
                     items(items!!, key = { it.relativePath }) { item ->
                         var menuOpen by remember { mutableStateOf(false) }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (item.isDirectory) {
-                                        currentDir = item.relativePath
-                                    } else {
-                                        val ext = item.name.substringAfterLast('.', "").lowercase()
-                                        if (ext in TEXT_EXTENSIONS) {
-                                            scope.launch {
-                                                withContext(Dispatchers.IO) {
-                                                    viewModel.readText(projectId, item.relativePath)
-                                                }.onSuccess { text ->
-                                                    editingFile = item
-                                                    editingText = text
-                                                    editError = null
-                                                }.onFailure {
-                                                    notice = "Cannot open: ${it.message}"
-                                                }
+                        MHListRow(
+                            title = item.name,
+                            icon = if (item.isDirectory) Icons.Filled.Folder
+                            else Icons.Filled.Description,
+                            subtitle = if (item.isDirectory) "Folder"
+                            else formatBytes(item.sizeBytes),
+                            subtitleMono = !item.isDirectory,
+                            onClick = {
+                                if (item.isDirectory) {
+                                    currentDir = item.relativePath
+                                } else {
+                                    val ext = item.name.substringAfterLast('.', "").lowercase()
+                                    if (ext in TEXT_EXTENSIONS) {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                viewModel.readText(projectId, item.relativePath)
+                                            }.onSuccess { text ->
+                                                editingFile = item
+                                                editingText = text
+                                                editError = null
+                                            }.onFailure {
+                                                notice = "Cannot open: ${it.message}"
                                             }
-                                        } else {
-                                            notice = "${item.name} — preview is not available for this file type yet."
                                         }
+                                    } else {
+                                        notice = "${item.name} — preview is not available for this file type yet."
                                     }
                                 }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                if (item.isDirectory) Icons.Filled.Folder else Icons.Filled.Description,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                Text(item.name, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    if (item.isDirectory) "Folder"
-                                    else formatBytes(item.sizeBytes),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            },
+                            trailing = {
+                                IconButton(onClick = { menuOpen = true }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Actions")
+                                }
+                                DropdownMenu(
+                                    expanded = menuOpen,
+                                    onDismissRequest = { menuOpen = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Rename") },
+                                        onClick = {
+                                            menuOpen = false
+                                            renameTarget = item
+                                            renameName = item.name
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Delete") },
+                                        onClick = {
+                                            menuOpen = false
+                                            deleteTarget = item
+                                        }
+                                    )
+                                }
                             }
-                            IconButton(onClick = { menuOpen = true }) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Actions")
-                            }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text("Rename") },
-                                    onClick = {
-                                        menuOpen = false
-                                        renameTarget = item
-                                        renameName = item.name
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Delete") },
-                                    onClick = {
-                                        menuOpen = false
-                                        deleteTarget = item
-                                    }
-                                )
-                            }
-                        }
+                        )
                     }
                 }
             }

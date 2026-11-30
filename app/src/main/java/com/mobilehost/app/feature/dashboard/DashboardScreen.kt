@@ -16,15 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -34,8 +31,13 @@ import com.mobilehost.app.core.common.HostingState
 import com.mobilehost.app.core.common.formatBytes
 import com.mobilehost.app.hosting.HostingService
 import com.mobilehost.app.ui.components.InfoCard
+import com.mobilehost.app.ui.components.MHPrimaryButton
+import com.mobilehost.app.ui.components.MHSecondaryButton
+import com.mobilehost.app.ui.components.MHStatusChip
 import com.mobilehost.app.ui.components.ScreenTopBar
 import com.mobilehost.app.ui.components.StatusRow
+import com.mobilehost.app.ui.theme.Dimens
+import com.mobilehost.app.ui.theme.Mono
 
 @Composable
 fun DashboardScreen(
@@ -77,15 +79,33 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // ---- Server status (real service state) ----
-            val (statusText, statusColor) = when (val hs = state.hostingState) {
-                is HostingState.Stopped -> "Stopped" to MaterialTheme.colorScheme.onSurfaceVariant
-                is HostingState.Starting -> "Starting…" to Color(0xFFF59E0B)
-                is HostingState.Running -> "Running" to Color(0xFF22C55E)
-                is HostingState.Degraded -> "Degraded — ${hs.reason}" to Color(0xFFF59E0B)
-                is HostingState.Error -> "Error — ${hs.reason}" to MaterialTheme.colorScheme.error
+            val (statusText, statusReason) = when (val hs = state.hostingState) {
+                is HostingState.Stopped -> "Stopped" to null
+                is HostingState.Starting -> "Starting" to null
+                is HostingState.Running -> "Running" to null
+                is HostingState.Degraded -> "Degraded" to hs.reason
+                is HostingState.Error -> "Error" to hs.reason
             }
             InfoCard("Server status") {
-                StatusRow("Hosting service", statusText, statusColor)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Hosting service",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MHStatusChip(statusText)
+                }
+                if (statusReason != null) {
+                    Text(
+                        statusReason,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 StatusRow(
                     "Gateway",
                     when (val gs = state.gatewayState) {
@@ -95,23 +115,30 @@ fun DashboardScreen(
                         is GatewayState.Connected -> "Connected — ${gs.endpoint}"
                         is GatewayState.Reconnecting -> "Reconnecting (attempt ${gs.attempt})"
                         is GatewayState.Error -> "Error — ${gs.reason}"
-                    }
+                    },
+                    monoValue = true
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                Spacer(Modifier.height(Dimens.Space12))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                    MHPrimaryButton(
+                        text = "Start Hosting",
                         onClick = { startHosting() },
                         enabled = state.hostingState is HostingState.Stopped ||
-                            state.hostingState is HostingState.Error
-                    ) { Text("Start Hosting") }
-                    OutlinedButton(
+                            state.hostingState is HostingState.Error,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MHSecondaryButton(
+                        text = "Stop",
                         onClick = { stopHosting() },
-                        enabled = state.hostingState is HostingState.Running
-                    ) { Text("Stop") }
-                    OutlinedButton(
+                        enabled = state.hostingState is HostingState.Running,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MHSecondaryButton(
+                        text = "Restart",
                         onClick = { stopHosting(); startHosting() },
-                        enabled = state.hostingState is HostingState.Running
-                    ) { Text("Restart") }
+                        enabled = state.hostingState is HostingState.Running,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 Text(
                     "Start Hosting serves every static website on its own port. " +
@@ -126,12 +153,25 @@ fun DashboardScreen(
             InfoCard("Websites") {
                 StatusRow("Total websites", state.totalProjects.toString())
                 StatusRow("Running", state.runningProjects.toString())
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onAddWebsite) { Text("Add Website") }
-                    OutlinedButton(onClick = onOpenWebsites) { Text("All Websites") }
-                    OutlinedButton(onClick = onOpenFiles) { Text("File Manager") }
+                Spacer(Modifier.height(Dimens.Space12))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                    MHPrimaryButton(
+                        text = "Add Website",
+                        onClick = onAddWebsite,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MHSecondaryButton(
+                        text = "All Websites",
+                        onClick = onOpenWebsites,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
+                Spacer(Modifier.height(Dimens.Space8))
+                MHSecondaryButton(
+                    text = "File Manager",
+                    onClick = onOpenFiles,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             // ---- Real device metrics ----
@@ -171,13 +211,25 @@ fun DashboardScreen(
                     state.recentLogs.forEach { entry ->
                         Text(
                             "${entry.tag}: ${entry.message}",
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = Mono
+                            ),
+                            modifier = Modifier.padding(vertical = Dimens.Space4 / 2)
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onOpenLogs) { Text("Open Server Logs") }
-                OutlinedButton(onClick = onOpenGateway) { Text("Connect Domain / Gateway") }
+                Spacer(Modifier.height(Dimens.Space8))
+                MHSecondaryButton(
+                    text = "Open Server Logs",
+                    onClick = onOpenLogs,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(Dimens.Space8))
+                MHSecondaryButton(
+                    text = "Connect Domain / Gateway",
+                    onClick = onOpenGateway,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

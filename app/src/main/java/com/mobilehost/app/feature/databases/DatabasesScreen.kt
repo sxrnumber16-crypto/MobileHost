@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,7 +35,12 @@ import com.mobilehost.app.core.database.DatabaseRecordDao
 import com.mobilehost.app.core.database.DatabaseRecordEntity
 import com.mobilehost.app.core.database.ReadOnlyQuery
 import com.mobilehost.app.ui.components.InfoCard
+import com.mobilehost.app.ui.components.MHDangerButton
+import com.mobilehost.app.ui.components.MHPrimaryButton
+import com.mobilehost.app.ui.components.MHSecondaryButton
 import com.mobilehost.app.ui.components.ScreenTopBar
+import com.mobilehost.app.ui.theme.Dimens
+import com.mobilehost.app.ui.theme.Mono
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -312,36 +315,46 @@ fun DatabasesScreen(
                 } else {
                     databases.forEach { db ->
                         Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = Dimens.Space4),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text(db.relativePath.substringAfterLast('/'),
                                     style = MaterialTheme.typography.bodyLarge)
                                 Text(
                                     "${db.engine} · ${viewModel.fileSize(db)} bytes",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFamily = Mono
+                                    ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = {
-                                    if (managerTarget?.id == db.id) {
-                                        managerTarget = null
-                                    } else {
-                                        openManager(db)
+                            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                                MHSecondaryButton(
+                                    text = if (managerTarget?.id == db.id) "Close" else "Manage",
+                                    onClick = {
+                                        if (managerTarget?.id == db.id) {
+                                            managerTarget = null
+                                        } else {
+                                            openManager(db)
+                                        }
                                     }
-                                }) { Text(if (managerTarget?.id == db.id) "Close" else "Manage") }
-                                OutlinedButton(onClick = { deleteTarget = db }) { Text("Delete") }
+                                )
+                                MHDangerButton(
+                                    text = "Delete",
+                                    onClick = { deleteTarget = db }
+                                )
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = { newName = ""; error = null; showCreate = true }) {
-                    Text("Create SQLite Database")
-                }
+                Spacer(Modifier.height(Dimens.Space8))
+                MHPrimaryButton(
+                    text = "Create SQLite Database",
+                    onClick = { newName = ""; error = null; showCreate = true }
+                )
             }
             managerTarget?.let { target ->
                 InfoCard("Manage · ${target.relativePath.substringAfterLast('/')}") {
@@ -358,21 +371,32 @@ fun DatabasesScreen(
                             Text("Tables", style = MaterialTheme.typography.titleSmall)
                             tables.forEach { table ->
                                 Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = Dimens.Space4),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
                                 ) {
-                                    Text("${table.name} · ${table.rowCount} rows")
-                                    OutlinedButton(onClick = {
-                                        schemaTable = table.name
-                                        schema = emptyList()
-                                        viewModel.tableSchema(target, table.name) { result ->
-                                            result.onSuccess { schema = it }
-                                                .onFailure {
-                                                    managerError =
-                                                        it.message ?: "Could not read schema"
-                                                }
+                                    Text(
+                                        "${table.name} · ${table.rowCount} rows",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = Mono
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    MHSecondaryButton(
+                                        text = "Schema",
+                                        onClick = {
+                                            schemaTable = table.name
+                                            schema = emptyList()
+                                            viewModel.tableSchema(target, table.name) { result ->
+                                                result.onSuccess { schema = it }
+                                                    .onFailure {
+                                                        managerError =
+                                                            it.message ?: "Could not read schema"
+                                                    }
+                                            }
                                         }
-                                    }) { Text("Schema") }
+                                    )
                                 }
                             }
                         }
@@ -387,7 +411,9 @@ fun DatabasesScreen(
                                     "${column.name}  ${column.type}" +
                                         (if (column.primaryKey) "  PRIMARY KEY" else "") +
                                         (if (column.notNull) "  NOT NULL" else ""),
-                                    style = MaterialTheme.typography.bodyMedium
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFamily = Mono
+                                    )
                                 )
                             }
                         }
@@ -404,12 +430,18 @@ fun DatabasesScreen(
                             value = queryText,
                             onValueChange = { queryText = it },
                             label = { Text("SQL") },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = Mono
+                            ),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = {
-                            viewModel.runQuery(target, queryText) { queryOutcome = it }
-                        }) { Text("Run Query") }
+                        Spacer(Modifier.height(Dimens.Space8))
+                        MHPrimaryButton(
+                            text = "Run Query",
+                            onClick = {
+                                viewModel.runQuery(target, queryText) { queryOutcome = it }
+                            }
+                        )
                         when (val outcome = queryOutcome) {
                             is QueryOutcome.Rejected -> {
                                 Spacer(Modifier.height(8.dp))
@@ -441,7 +473,9 @@ fun DatabasesScreen(
                                             grid.columns.forEach { column ->
                                                 Text(
                                                     column,
-                                                    style = MaterialTheme.typography.titleSmall,
+                                                    style = MaterialTheme.typography.titleSmall.copy(
+                                                        fontFamily = Mono
+                                                    ),
                                                     modifier = Modifier
                                                         .widthIn(min = 88.dp)
                                                         .padding(4.dp)
@@ -453,7 +487,9 @@ fun DatabasesScreen(
                                                 row.forEach { cell ->
                                                     Text(
                                                         cell,
-                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontFamily = Mono
+                                                        ),
                                                         modifier = Modifier
                                                             .widthIn(min = 88.dp)
                                                             .padding(4.dp)

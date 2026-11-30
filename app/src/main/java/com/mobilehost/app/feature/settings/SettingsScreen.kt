@@ -37,7 +37,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 StatusRow("Theme", "Follows system (dark / light)")
             }
             InfoCard("Hosting defaults") {
-                StatusRow("Default internal port", "8080")
+                StatusRow("Default internal port", "8080", monoValue = true)
                 StatusRow("Metrics sampling", "3 s while dashboard is open")
                 StatusRow("Log retention", "Last 500 entries (in memory)")
                 Spacer(Modifier.height(4.dp))
@@ -58,7 +58,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
             InfoCard("About") {
                 StatusRow("App", "MobileHost")
-                StatusRow("Version", "0.1.0-phase1")
+                StatusRow("Version", "1.1.0")
                 StatusRow("Model", "Local-first, open-source")
             }
         }

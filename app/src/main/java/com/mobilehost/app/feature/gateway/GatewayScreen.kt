@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,8 +37,14 @@ import com.mobilehost.app.gateway.GatewayEndpointConfig
 import com.mobilehost.app.gateway.GatewayRoute
 import com.mobilehost.app.gateway.GatewaySettings
 import com.mobilehost.app.ui.components.InfoCard
+import com.mobilehost.app.ui.components.MHDangerButton
+import com.mobilehost.app.ui.components.MHPrimaryButton
+import com.mobilehost.app.ui.components.MHSecondaryButton
+import com.mobilehost.app.ui.components.MHStatusChip
 import com.mobilehost.app.ui.components.ScreenTopBar
 import com.mobilehost.app.ui.components.StatusRow
+import com.mobilehost.app.ui.theme.Dimens
+import com.mobilehost.app.ui.theme.Mono
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -222,7 +226,7 @@ fun GatewayScreen(
                         )
                     GatewayState.Connecting -> StatusRow("Gateway", "Connecting…")
                     is GatewayState.Connected -> {
-                        StatusRow("Gateway", "Connected — ${state.endpoint}")
+                        StatusRow("Gateway", "Connected — ${state.endpoint}", monoValue = true)
                         if (state.publicRoutes.isEmpty()) {
                             Text(
                                 "No routes registered. Add a domain in Domain " +
@@ -232,13 +236,33 @@ fun GatewayScreen(
                             )
                         } else {
                             state.publicRoutes.forEach { (route, url) ->
-                                StatusRow(
-                                    "/$route",
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "/$route",
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontFamily = Mono
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    MHStatusChip(
+                                        if (route in state.verifiedRoutes) "VERIFIED"
+                                        else "PENDING"
+                                    )
+                                }
+                                Text(
                                     url + if (route in state.verifiedRoutes) {
-                                        " · VERIFIED"
+                                        ""
                                     } else {
                                         " · health check pending"
-                                    }
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = Mono
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -272,20 +296,22 @@ fun GatewayScreen(
                         "carrier CGNAT. TLS terminates at the VPS (Caddy or " +
                         "nginx + Let's Encrypt); see docs/GATEWAY_SETUP.md."
                 )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(Dimens.Space12))
                 OutlinedTextField(
                     value = host,
                     onValueChange = { host = it },
                     label = { Text("Gateway host (e.g. gw.example.com)") },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Dimens.Space8))
                 OutlinedTextField(
                     value = portText,
                     onValueChange = { portText = it.filter { c -> c.isDigit() } },
                     label = { Text("Tunnel port") },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = Mono),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
@@ -313,19 +339,27 @@ fun GatewayScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
+                Spacer(Modifier.height(Dimens.Space12))
+                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.Space8)) {
+                    MHSecondaryButton(
+                        text = "Save",
                         onClick = { viewModel.save(host, portText, clientName, token) },
-                        enabled = !busy
-                    ) { Text("Save") }
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    )
                     if (busy) {
-                        Button(onClick = { viewModel.disconnect() }) { Text("Disconnect") }
+                        MHDangerButton(
+                            text = "Disconnect",
+                            onClick = { viewModel.disconnect() },
+                            modifier = Modifier.weight(1f)
+                        )
                     } else {
-                        Button(
+                        MHPrimaryButton(
+                            text = "Connect",
                             onClick = { viewModel.connect(host, portText, clientName, token) },
-                            enabled = host.isNotBlank()
-                        ) { Text("Connect") }
+                            enabled = host.isNotBlank(),
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
                 message?.let {

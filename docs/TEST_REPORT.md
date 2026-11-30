@@ -1,5 +1,13 @@
 # MobileHost — Test Report
 
+**1.1.0 · 2026-11-29 — verification pending CI.** UI/UX polish
+release (design-token layer, shared MH* components, all screens
+refactored onto them, new ChatGPT-made app icon as legacy +
+adaptive assets, API 31+ splash theme). Visual/layout changes
+only — no behaviour, logic or navigation changes, and no new
+tests; the existing JVM unit-test suite is the regression check
+for this release, and its result will come from the 1.1.0 CI run.
+
 **1.0.0 · 2026-11-29 — verification pending final CI.** This is the
 final report for the 1.0.0 release. The only PASS results recorded
 below are the ones earlier CI runs actually produced (GitHub Actions

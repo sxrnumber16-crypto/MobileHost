@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash artwork: the launcher icon art (navy background baked in),
+     shown by the Android 12+ splash screen via Theme.MobileHost.Splash. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/splash_art"
+    android:gravity="center" />
