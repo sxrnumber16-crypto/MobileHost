@@ -8,9 +8,9 @@ Files, databases and processes stay on the device — local-first and
 privacy-focused. An external gateway is used only to route public
 traffic to the phone, never to silently move hosting to the cloud.
 
-![MobileHost logo](docs/logo.svg)
+![MobileHost logo](docs/logo.png)
 
-## Status — 1.0.0 (2026-11-29)
+## Status — 1.1.0 (2026-11-30)
 
 Status key: **Working** = exercised end to end · **Implemented –
 pending device test** = built, CI-compiled and unit-tested where the
