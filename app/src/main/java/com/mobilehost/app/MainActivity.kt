@@ -11,6 +11,8 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Hand over from the splash theme (manifest) to the main theme.
+        setTheme(R.style.Theme_MobileHost)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
